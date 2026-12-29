@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Redis data types</title>
+<meta name="claude:search" content="A beginner lesson on every Redis data type in depth: strings, hashes, lists, sets, sorted sets, bitmaps, HyperLogLog, streams, geo and Bloom filters. Readers use simulators such as a skip list ride, bit switches, a Bloom filter and a visitor guesser, with runnable Python and real output. Orange and white, large diagrams.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a120d);--ink:light-dark(#24150c,#f8ebe1);--mute:light-dark(#6b5548,#c9b1a1);--or:light-dark(#d9480f,#ff8a4c);--field:light-dark(#d9480f,#8f2f09);--soft:light-dark(#fff0e6,#2b1c13);--line:light-dark(#eccfbd,#513525);--teal:light-dark(#0b6e69,#5cc9c1);--tsoft:light-dark(#dff3f1,#12322f);--red:light-dark(#b3142c,#ff8c9b);--rsoft:light-dark(#ffe6e9,#3d161c);--code:#24150c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:64px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.12;margin:0 0 .5em;text-wrap:balance}h1{font-size:clamp(36px,6vw,52px)}h2{font-size:clamp(29px,4.4vw,40px)}h3{font-size:24px;margin-top:1.6em}
+p{margin:0 0 1em}p,li{max-width:70ch}li{margin-bottom:.45em}a{color:var(--or)}
+.band{padding:clamp(40px,6vw,76px) max(5vw,16px)}.in{max-width:1080px;margin:auto}.tint{background:var(--soft)}
+pre,.scroll{overflow-x:auto}pre{background:var(--code);color:#fbeee4;font:14px/1.6 "JetBrains Mono",monospace;padding:18px;border-radius:12px;margin:0 0 1em}code{font:.88em "JetBrains Mono",monospace;overflow-wrap:anywhere}pre code{font:inherit;overflow-wrap:normal}pre i{color:#ffb48a;font-style:normal}
+.out{background:#0c2b29;color:#d8f5f2}
+.note{border-radius:14px;padding:18px 20px;margin:1.3em 0}.note p:last-child{margin:0}.note b:first-child{display:block;font-size:18px;margin-bottom:4px}
+.ana{background:var(--soft)}.tint .ana{background:var(--bg)}.real{background:var(--tsoft)}.warn{background:var(--rsoft)}
+.sim{background:var(--bg);border:2px solid var(--or);border-radius:18px;padding:clamp(16px,3vw,28px);margin:1.6em 0}.sim h3{margin-top:0}
+button,select,input[type=number]{font:600 16px Manrope,sans-serif;min-height:44px;border-radius:10px;border:1.5px solid var(--or);background:var(--bg);color:var(--ink);padding:8px 15px;cursor:pointer}button:hover{background:var(--soft)}button.on,button.go{background:var(--field);color:#fff}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--or)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:.8em 0}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:22px}.big{font:600 clamp(28px,5vw,42px)/1.1 Fraunces,serif;color:var(--or);display:block}
+.say{min-height:3.4em;background:var(--soft);border-radius:10px;padding:12px 14px;margin:.8em 0 0}
+table{border-collapse:collapse;width:100%;font-size:15.5px;margin:0 0 1.2em}th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}th{color:var(--mute)}
+figure{margin:1.6em 0}figure svg{width:100%;min-width:660px;height:auto;display:block}figcaption{color:var(--mute);font-size:15px;margin-top:8px}svg text{font-family:Manrope,sans-serif;fill:var(--ink)}
+nav{background:var(--bg);border-bottom:1px solid var(--line);z-index:5}nav div{display:flex;gap:20px;padding:12px max(5vw,16px);overflow-x:auto}nav a{flex:none;text-decoration:none;color:var(--ink);font-weight:600;font-size:15px}@media(min-width:900px){nav{position:sticky;top:0}}
+details{border-bottom:1px solid var(--line);padding:12px 0}summary{cursor:pointer;font-weight:800;min-height:32px}details p{margin:.6em 0}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0 3px 7.5em}.stack td::before{content:attr(data-l);float:left;width:7em;margin-left:-7.5em;color:var(--mute);font-weight:600}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i++;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<style>header.h{background:var(--field);color:#fff}header.h .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:32px;align-items:center}header.h .by{font-weight:800}.pic{background:#fff4ec;color:#24150c;border-radius:20px;padding:18px}.pic svg{width:100%;height:auto;display:block}.pic svg text{fill:#24150c}.pic p{margin:.6em 0 0;font-size:15.5px}.pic button{background:#fff;color:#24150c;border-color:#d9480f}.pic button:hover{background:#ffd9c2}
+.sq svg{width:100%;height:auto;display:block}.chip{display:inline-block;background:var(--soft);border:1.5px solid var(--or);border-radius:8px;padding:6px 10px;margin:3px;font-weight:600;font-size:15px}.chip.t{background:var(--tsoft);border-color:var(--teal)}.chip.r{background:var(--rsoft);border-color:var(--red)}.grid{display:grid;gap:4px}</style></head><body>
+<header class="h band"><div class="in"><div><h1>Every Redis shelf, opened up</h1><p>In the first lesson we walked past the shelves. Now we open each one: how to use it, what it costs, and where it bites.</p><p>Our app is still TiffinGo, the food delivery service. By the end you will be able to look at a feature and say, “that is a sorted set”.</p><p class="by">Shivank Agrawal<br>Future with Shivank</p></div><div class="pic" id="pic"><h3 style="margin-top:0">Pick a job, see the shelf light up</h3><div id="hb" class="row"></div><div id="hs"></div></div></div></header>
+<nav aria-label="Sections"><div><a href="#strings">Strings</a><a href="#hashes">Hashes</a><a href="#lists">Lists</a><a href="#sets">Sets</a><a href="#zsets">Sorted sets</a><a href="#bits">Bitmaps</a><a href="#hll">HyperLogLog</a><a href="#streams">Streams</a><a href="#geo">Geo</a><a href="#filters">Filters</a><a href="#practice">Practice</a></div></nav>
+<section class="band" id="strings" style="--figbg:var(--bg)"><div class="in"><h2>Strings: a labelled sticky note</h2><p>A string is one name with one value. The value can be text, a number, a picture or a whole JSON document, up to 512 MB. In practice, keep values small. A 5 MB value makes everyone wait while it travels.</p><div class="note ana"><b>A sticky note on the fridge</b><p>“Plates left: 5.” You can read it, replace it, or change the number. You can also say “write this only if there is no note yet”. That last one turns out to be very useful.</p></div><h3>The commands you will use most</h3><table class="stack"><thead><tr><th>Command</th><th>In plain words</th><th>TiffinGo example</th></tr></thead><tbody><tr><td><code>SET k v EX 600</code></td><td>Write, and remove after 600 seconds</td><td>Cached menu page</td></tr><tr><td><code>SET k v NX</code></td><td>Write only if the key is not there</td><td>A coupon that can be used once</td></tr><tr><td><code>SET k v XX</code></td><td>Write only if the key is already there</td><td>Refresh a menu that is in use</td></tr><tr><td><code>MGET</code> / <code>MSET</code></td><td>Read or write many keys in one trip</td><td>Prices of 20 dishes</td></tr><tr><td><code>INCR</code> / <code>DECR</code> / <code>INCRBY</code></td><td>Change a number safely</td><td>Orders today, plates left</td></tr><tr><td><code>INCRBYFLOAT</code></td><td>The same, for decimals</td><td>Total distance travelled</td></tr><tr><td><code>GETDEL</code></td><td>Read and remove together</td><td>One-time password link</td></tr><tr><td><code>GETEX</code></td><td>Read and restart the timer</td><td>“Keep me logged in while I am active”</td></tr><tr><td><code>APPEND</code>, <code>STRLEN</code>, <code>GETRANGE</code></td><td>Add to the end, measure, read a part</td><td>A tiny order log</td></tr></tbody></table><pre><code>def strings():
+    """One name, one value: text, numbers and conditions"""
+    r.mset({"menu:7": "Paneer Roll", "menu:8": "Masala Dosa"})
+    print("MGET            :", r.mget("menu:7", "menu:8", "menu:404"))
+    print("INCRBY          :", r.incrby("wallet:asha", 500))
+    print("DECRBY          :", r.decrby("wallet:asha", 120))
+    print("SET NX (first)  :", r.set("coupon:asha", "used", nx=True, ex=60))
+    print("SET NX (again)  :", r.set("coupon:asha", "used", nx=True, ex=60))
+    print("GETDEL          :", r.getdel("menu:8"), "then", r.get("menu:8"))
+    r.append("log:77", "placed;")
+    r.append("log:77", "cooked;")
+    print("APPEND, STRLEN  :", r.get("log:77"), r.strlen("log:77"))
+    print("GETRANGE 0 5    :", r.getrange("log:77", 0, 5))</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>MGET            : ['Paneer Roll', 'Masala Dosa', None]
+INCRBY          : 500
+DECRBY          : 380
+SET NX (first)  : True
+SET NX (again)  : None
+GETDEL          : Masala Dosa then None
+APPEND, STRLEN  : placed;cooked; 14
+GETRANGE 0 5    : placed</code></pre><p>Look at the two <code>SET NX</code> lines. The first person got <code>True</code>, the second got <code>None</code>. One short command gave us a “first come, first served” rule. Old tutorials use <code>SETNX</code> and then <code>EXPIRE</code> as two commands. Avoid that: if your server crashes between them, the key stays forever.</p><div class="note warn"><b>Money and decimals</b><p><code>INCRBYFLOAT</code> can give tiny rounding errors, like 0.30000000000000004. Store money as whole paise: ₹120.50 becomes 12050. Then use <code>INCRBY</code>.</p></div><h3>Counters: small idea, many uses</h3><ul><li><strong>Views and likes:</strong> <code>INCR views:dish:7</code>.</li><li><strong>Order numbers:</strong> <code>INCR order:next</code> gives every caller a different number.</li><li><strong>Limits:</strong> <code>INCR</code> a key named after the current minute, and stop at 100. (We fix a hole in this idea in the lesson on limits.)</li><li><strong>Daily totals:</strong> put the date in the key, such as <code>orders:2026-12-24</code>, and give it a timer.</li></ul><p>One caution: if you retry after a network error, <code>INCR</code> may count twice. For likes, fine. For money, no.</p><h3>Saving a whole object as text</h3><p>You can turn a menu into JSON text and save it as one string. It is simple and quick to read in full. The trouble starts when you want to change one price: you must read all of it, change it, and write all of it back. Two people doing that together can erase each other's change.</p><div class="sim" id="obj"></div></div></section><section class="band tint" id="hashes" style="--figbg:var(--soft)"><div class="in"><h2>Hashes: a form with boxes</h2><p>A hash keeps many small fields under one key. Rider 42 has a name, a city and a trip count. You can read or change one box without touching the rest.</p><p>The code fills one form for Ravi, reads some boxes, adds a trip and puts a 60-second timer on the city only.</p><pre><code>def hashes():
+    """A form with boxes: change one box, leave the rest"""
+    r.hset("rider:42", mapping={"name": "Ravi", "city": "Pune", "trips": 0})
+    print("HGET    :", r.hget("rider:42", "city"))
+    print("HMGET   :", r.hmget("rider:42", "name", "phone"))
+    print("HINCRBY :", r.hincrby("rider:42", "trips", 1))
+    print("HSETNX  :", r.hsetnx("rider:42", "city", "Goa"), "(city already filled)")
+    print("HGETALL :", r.hgetall("rider:42"))
+    r.hexpire("rider:42", 60, "city")
+    print("HTTL    :", r.httl("rider:42", "city", "name"), "(-1 = no timer)")</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>HGET    : Pune
+HMGET   : ['Ravi', None]
+HINCRBY : 1
+HSETNX  : 0 (city already filled)
+HGETALL : {'name': 'Ravi', 'city': 'Pune', 'trips': '1'}
+HTTL    : [60, -1] (-1 = no timer)</code></pre><p><code>HGET</code> reads one box, <code>HMGET</code> a few, <code>HGETALL</code> everything. <code>HINCRBY</code> changes a number in a box safely. Since Redis 7.4 one box can have its own timer, which <code>HTTL</code> shows.</p><h3>Hash or JSON text?</h3><table class="stack"><thead><tr><th>Question</th><th>Hash</th><th>JSON text in a string</th></tr></thead><tbody><tr><td>Change one field often?</td><td>Yes, one small command</td><td>Rewrite everything</td></tr><tr><td>Always read the whole thing?</td><td>Fine</td><td>Best: one <code>GET</code></td></tr><tr><td>Lists inside lists?</td><td>No, fields are flat</td><td>Yes</td></tr><tr><td>Two people edit different fields?</td><td>Safe</td><td>One may erase the other</td></tr><tr><td>Need both?</td><td>Use the JSON type (built in from Redis 8). It edits one part of a nested document</td><td></td></tr></tbody></table><h3>The bucketing trick</h3><p>Remember that small hashes are packed tightly. We can use that. Suppose you have 100,000 dish prices. Instead of 100,000 keys, make 1,000 hashes with 100 prices in each. Dish 4217 goes to hash <code>price:42</code>, box <code>17</code>.</p><figure><div class="scroll"><svg viewBox="0 0 900 210" role="img" aria-label="Divide the ID by 100. The answer is the hash and the remainder is the box."><path d="M185 105L275 105" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M285.0 105.0L271.0 112.0L271.0 98.0Z" fill="var(--or)"/><path d="M485 84L585 63" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M595.0 61.0L582.7 70.7L579.9 57.0Z" fill="var(--or)"/><path d="M485 123L585 141" stroke="var(--teal)" stroke-width="3" fill="none"/><path d="M595.0 142.3L580.0 146.7L582.4 132.9Z" fill="var(--teal)"/><rect x="10" y="70" width="170" height="70" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="95.0" y="111" text-anchor="middle" font-size="16.5" font-weight="700" >dish 4217</text><rect x="290" y="70" width="190" height="70" rx="12" fill="var(--field)" stroke="var(--field)" stroke-width="2"/><text x="385.0" y="100" text-anchor="middle" font-size="16.5" font-weight="700" style="fill:#fff">4217 ÷ 100</text><text x="385.0" y="122" text-anchor="middle" font-size="16.5" font-weight="500" style="fill:#fff">42, remainder 17</text><rect x="600" y="10" width="190" height="60" rx="12" fill="var(--soft)" stroke="var(--or)" stroke-width="2"/><text x="695.0" y="34" text-anchor="middle" font-size="16.5" font-weight="700" >price:42</text><text x="695.0" y="58" text-anchor="middle" font-size="16.5" font-weight="500" >the hash</text><rect x="600" y="130" width="190" height="60" rx="12" fill="var(--tsoft)" stroke="var(--teal)" stroke-width="2"/><text x="695.0" y="154" text-anchor="middle" font-size="16.5" font-weight="700" >box 17</text><text x="695.0" y="178" text-anchor="middle" font-size="16.5" font-weight="500" >317</text></svg></div><figcaption>Divide the ID by 100. The answer is the hash and the remainder is the box.</figcaption></figure><p><code>cost()</code> clears Redis, saves 100,000 prices, and returns how many bytes each one used. We call it twice, once for each way.</p><pre><code>def bucketing():
+    """100,000 tiny facts: one key each, or 100 per hash?"""
+    def cost(save):
+        r.flushdb()
+        before = r.info("memory")["used_memory"]
+        pipe = r.pipeline(transaction=False)
+        for dish in range(100_000):
+            save(pipe, dish)
+            if dish % 1000 == 999:
+                pipe.execute()
+        return (r.info("memory")["used_memory"] - before) / 100_000
+
+    alone = cost(lambda p, d: p.set(f"price:{d}", 100 + d % 400))
+    grouped = cost(lambda p, d: p.hset(f"price:{d // 100}", d % 100, 100 + d % 400))
+    print(f"one key per dish    : {alone:.0f} bytes per dish")
+    print(f"100 dishes per hash : {grouped:.0f} bytes per dish")
+    print("price of dish 4217  :", r.hget("price:42", 17))</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>one key per dish    : 47 bytes per dish
+100 dishes per hash : 6 bytes per dish
+price of dish 4217  : 317</code></pre><p>From 47 bytes to 6 bytes for each dish. The cost: one timer for the whole bucket (unless you use field timers), and your code must do the small division. Keep each bucket under 512 fields, or Redis unpacks it and the saving is gone.</p><div class="note warn"><b>Two hash traps</b><p><code>HGETALL</code> on a huge hash blocks everyone; use <code>HSCAN</code> or <code>HMGET</code>. And deleting the last field deletes the key itself, along with its timer.</p></div></div></section><section class="band" id="lists" style="--figbg:var(--bg)"><div class="in"><h2>Lists: a line of people</h2><p>A list keeps things in order. You can add or take from either end instantly, even with millions of items. Reaching into the middle is slow, because Redis has to walk there.</p><div class="sim" id="lst"></div><ul><li><strong>Queue</strong> (first in, first out): <code>RPUSH</code> to join at the back, <code>LPOP</code> to serve from the front.</li><li><strong>Stack</strong> (last in, first out): <code>LPUSH</code> and <code>LPOP</code> on the same side, like a pile of plates.</li><li><strong>Latest five:</strong> <code>LPUSH</code> the new one, then <code>LTRIM 0 4</code> to cut the tail.</li></ul><h3>Waiting without shouting</h3><p>A cook could ask “any orders?” every second. That is a lot of asking, and an order can still wait a full second. <code>BLPOP q:new 5</code> is better. It means “wake me when something arrives, or after 5 seconds”. The B stands for blocking: only that connection waits. Redis itself keeps serving everyone else.</p><h3>What if the cook faints?</h3><p><code>LPOP</code> hands over the order and forgets it. If the cook crashes, the order is gone. <code>LMOVE</code> fixes that. It moves the order to the cook's own “I am cooking this” list in the same instant. A helper can find it there later.</p><div class="sim" id="lmv"></div><p>Follow order <code>o2</code> in this run. Ravi takes it and crashes, it goes back to the front, and Meena finishes it.</p><pre><code>def lists():
+    """A queue that survives a crashed cook"""
+    r.rpush("q:new", "o1", "o2", "o3")
+    print("simple pop      :", r.lpop("q:new"), "(if the cook crashes now, o1 is lost)")
+    job = r.lmove("q:new", "q:cooking:ravi", "LEFT", "RIGHT")
+    print("LMOVE           :", job, "| copy kept in", r.lrange("q:cooking:ravi", 0, -1))
+    print("cook crashes... :", "o2 is still in q:cooking:ravi")
+    r.lmove("q:cooking:ravi", "q:new", "LEFT", "LEFT")
+    print("put it back     :", r.lrange("q:new", 0, -1))
+    job = r.lmove("q:new", "q:cooking:meena", "LEFT", "RIGHT")
+    r.lrem("q:cooking:meena", 1, job)
+    print("Meena finishes  :", job, "| her list:", r.lrange("q:cooking:meena", 0, -1))
+    for i in range(1, 8):
+        r.lpush("recent:asha", f"dish{i}")
+        r.ltrim("recent:asha", 0, 4)
+    print("latest 5 only   :", r.lrange("recent:asha", 0, -1))</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>simple pop      : o1 (if the cook crashes now, o1 is lost)
+LMOVE           : o2 | copy kept in ['o2']
+cook crashes... : o2 is still in q:cooking:ravi
+put it back     : ['o2', 'o3']
+Meena finishes  : o2 | her list: []
+latest 5 only   : ['dish7', 'dish6', 'dish5', 'dish4', 'dish3']</code></pre><div class="note real"><b>Where lists shine</b><p>Background jobs (send an email, resize a photo), “recently viewed” rows, and the last 100 log lines. When many teams must read the same events, or you need sign-off and history, choose a stream.</p></div></div></section><section class="band tint" id="sets" style="--figbg:var(--soft)"><div class="in"><h2>Sets: a guest list with no repeats</h2><p>A set holds each name once, in no order. Asking “is Asha here?” takes the same time for 10 names or 10 million. The real power is comparing sets.</p><div class="sim" id="ven"></div><pre><code>def sets():
+    """Guest lists, and what they have in common"""
+    r.sadd("ordered:biryani", "asha", "ravi", "meena", "john")
+    r.sadd("ordered:kheer", "meena", "asha", "zoya")
+    both = sorted(r.sinter("ordered:biryani", "ordered:kheer"))
+    print("both dishes      :", both)
+    print("biryani, no kheer:", sorted(r.sdiff("ordered:biryani", "ordered:kheer")))
+    print("either           :", sorted(r.sunion("ordered:biryani", "ordered:kheer")))
+    print("how many in both :", r.sintercard(2, ["ordered:biryani", "ordered:kheer"]))
+    print("asha twice?      :", r.sadd("ordered:kheer", "asha"), "(0 = already there)")
+    print("winners          :", len(r.srandmember("ordered:biryani", 2)), "random names")</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>both dishes      : ['asha', 'meena']
+biryani, no kheer: ['john', 'ravi']
+either           : ['asha', 'john', 'meena', 'ravi', 'zoya']
+how many in both : 2
+asha twice?      : 0 (0 = already there)
+winners          : 2 random names</code></pre><h3>Six everyday uses</h3><ul><li><strong>Tags:</strong> <code>dish:7:tags</code> holds spicy, veg. And <code>tag:spicy</code> holds all spicy dishes.</li><li><strong>Friends in common:</strong> <code>SINTER friends:asha friends:ravi</code>.</li><li><strong>Seen before?</strong> <code>SADD</code> replies 1 for new and 0 for old, so check and save are one step.</li><li><strong>Who is online:</strong> add on connect, remove on disconnect. (A crash skips the remove, so a sorted set with times is safer.)</li><li><strong>Permissions:</strong> <code>SISMEMBER can:refund asha</code>.</li><li><strong>Lucky draw:</strong> <code>SRANDMEMBER</code> picks a name and leaves it. <code>SPOP</code> picks and removes, so nobody wins twice.</li></ul><div class="note warn"><b>Big comparisons</b><p><code>SINTER</code> on two sets with millions of names can block everyone. If you only need “at least 10 in common?”, use <code>SINTERCARD 2 a b LIMIT 10</code>. It stops counting at 10. For very large sets, save the answer and reuse it.</p></div></div></section><section class="band" id="zsets" style="--figbg:var(--bg)"><div class="in"><h2>Sorted sets: a scoreboard that sorts itself</h2><p>A sorted set is a guest list where every name carries a number, called the score. Redis keeps the names in order of score at all times. Change one score and that name slides to its new place.</p><h3>How does it find rank 5,000 so fast?</h3><p>Inside there are two helpers. A <strong>hash table</strong> answers “what is Ravi's score?” A <strong>skip list</strong> answers “who is in place 5,000?” Think of a metro line with express trains. The express skips many stations. When it would overshoot, you change to a slower train.</p><div class="sim" id="skp"></div><p>With a million names, a search takes around 20 to 40 hops, not a million. That is what <code>O(log N)</code> means: ten times more names adds only a few more hops. A board with up to 128 short names is even simpler: a small packed list.</p><pre><code>def sorted_sets():
+    """A scoreboard that sorts itself"""
+    r.zadd("riders", {"ravi": 48, "meena": 52, "john": 31, "zoya": 48})
+    print("top 3         :", r.zrange("riders", 0, 2, desc=True, withscores=True))
+    print("ravi +5       :", r.zincrby("riders", 5, "ravi"))
+    print("ravi's place  :", r.zrevrank("riders", "ravi") + 1)
+    print("40 to 50 trips:", r.zrange("riders", 40, 50, byscore=True))
+    r.zadd("riders", {"john": 20}, gt=True)
+    print("GT keeps best :", r.zscore("riders", "john"))
+    r.zadd("names", {n: 0 for n in ("pav bhaji", "paneer roll", "pasta", "poha")})
+    print("typed 'pa'    :", r.zrange("names", "[pa", "[pa\xff", bylex=True))</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>top 3         : [('meena', 52.0), ('zoya', 48.0), ('ravi', 48.0)]
+ravi +5       : 53.0
+ravi's place  : 1
+40 to 50 trips: ['zoya']
+GT keeps best : 31.0
+typed 'pa'    : ['paneer roll', 'pasta', 'pav bhaji']</code></pre><ul><li><code>BYSCORE</code> answers “everyone between 40 and 50 trips”.</li><li><code>GT</code> updates only if the new score is higher. It is perfect for “best score ever”.</li><li><code>BYLEX</code> works when all scores are equal. Then names sort by alphabet, which gives simple search suggestions.</li><li><code>ZREMRANGEBYRANK</code> keeps only the top 1,000. <code>ZUNIONSTORE</code> adds daily boards into a weekly one.</li></ul><h3>The score can be a time</h3><p>This is the trick that makes sorted sets so useful. Put a <strong>time</strong> in the score and you get:</p><table class="stack"><thead><tr><th>Score is…</th><th>You get</th></tr></thead><tbody><tr><td>When the request came</td><td>Requests in the last 60 seconds (limits)</td></tr><tr><td>When the job should run</td><td>A to-do list for later</td></tr><tr><td>When the person was last seen</td><td>Who is online now</td></tr><tr><td>When the post was made</td><td>A feed, newest first</td></tr></tbody></table><div class="note ana"><b>Members don't have timers</b><p>In a sorted set, one member cannot expire by itself. So store “expires at” as the score and sweep now and then: <code>ZREMRANGEBYSCORE online -inf &lt;now − 60&gt;</code>. It is like clearing the notice board of old posters every evening.</p></div></div></section><section class="band tint" id="bits" style="--figbg:var(--soft)"><div class="in"><h2>Bitmaps: a wall of light switches</h2><p>Each user has a number. User 42 has switch 42. On means “active today”. One switch is one bit, so 100 million users need 100 million ÷ 8 = 12.5 MB for one day.</p><div class="sim" id="bmp"></div><p>Then you can combine days. <code>BITOP AND</code> asks “on both days?” <code>BITOP OR</code> asks “on any day?” Redis 8.2 also added <code>DIFF</code>, <code>ANDOR</code> and <code>ONE</code> for questions like “Monday but not Tuesday”.</p><div class="note warn"><b>The far switch problem</b><p>Setting switch number 4,000,000,000 builds a wall that long: 500 MB for one user. Bitmaps need small, close-together numbers. If your IDs are long codes, give each user a small number first, or use a set.</p></div><h3>Feature switches</h3><p>Bits can also be settings for one user. Bit 0 = dark mode, bit 1 = beta tester, bit 2 = can refund. Eight settings fit in one byte. The price is that nobody can read <code>10100000</code> without your list, so write that list down in your code.</p><h3>Bitfields: tiny counters side by side</h3><p>A normal counter key costs about 50 bytes or more. If a value never passes 255, it needs only one byte. <code>BITFIELD</code> packs many such numbers in one string. <code>u8</code> means “unsigned, 8 bits”: 0 to 255. But what happens at the edge?</p><p>Each time we start at 250 and add 10, in a box that can only hold up to 255.</p><pre><code>def bitfields():
+    """Tiny counters, and what happens when they overflow"""
+    for mode in ("WRAP", "SAT", "FAIL"):
+        r.delete("level")
+        r.bitfield("level").set("u8", "#0", 250).execute()
+        reply = r.bitfield("level", default_overflow=mode).incrby("u8", "#0", 10).execute()
+        print(f"{mode:&lt;5}: 250 + 10 =", reply[0])</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>WRAP : 250 + 10 = 4
+SAT  : 250 + 10 = 255
+FAIL : 250 + 10 = None</code></pre><p><strong>WRAP</strong> goes round like a car's odometer. <strong>SAT</strong> stops at the maximum. <strong>FAIL</strong> refuses and gives nothing. Choose on purpose; WRAP is the default.</p></div></section><section class="band" id="hll" style="--figbg:var(--bg)"><div class="in"><h2>HyperLogLog: count a crowd without a list</h2><p>“How many different people opened the app today?” A set can answer, but it must remember every name. A <strong>HyperLogLog</strong> remembers no names. It gives a very good guess in at most 12 KB, whether the crowd is a thousand or a billion.</p><div class="note ana"><b>Guessing from coin flips</b><p>Ask everyone in a stadium to flip a coin until they get tails, and tell you their longest run of heads. If the best run was 3, the crowd was probably small. If it was 20, it must be huge, because 20 heads in a row needs about a million tries. HyperLogLog turns each name into random-looking bits and looks for the longest run of zeros.</p></div><p>One lucky person could spoil the guess. So Redis splits people into 16,384 groups, keeps the best run of each group, and combines them. Each group needs 6 bits: 16,384 × 6 bits = 12,288 bytes. That is the 12 KB. The usual error is 1.04 ÷ √16,384 = 0.81%.</p><div class="sim" id="hllsim"></div><p>The same person can come 50 times and is still counted once, because the same name always gives the same bits. You can also merge days: <code>PFCOUNT mon tue wed</code> gives the different people over three days, without counting anyone twice.</p><p>We mark every second user among 200,000 as active, in all three structures.</p><pre><code>def bits():
+    """Counting active users: exact, exact but tiny, or roughly"""
+    pipe = r.pipeline(transaction=False)
+    for user in range(0, 200_000, 2):            <i># 100,000 active users</i>
+        pipe.sadd("active:set", user)
+        pipe.setbit("active:bits", user, 1)
+        pipe.pfadd("active:hll", user)
+    pipe.execute()
+    print(f"set         : {r.scard('active:set'):&gt;7,} users, {r.memory_usage('active:set', samples=0) / 1000:&gt;8,.1f} KB")
+    print(f"bitmap      : {r.bitcount('active:bits'):&gt;7,} users, {r.memory_usage('active:bits') / 1000:&gt;8,.1f} KB")
+    print(f"HyperLogLog : {r.pfcount('active:hll'):&gt;7,} users, {r.memory_usage('active:hll') / 1000:&gt;8,.1f} KB")</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>set         : 100,000 users,  3,917.4 KB
+bitmap      : 100,000 users,     32.8 KB
+HyperLogLog : 100,261 users,     14.4 KB</code></pre><p>Same question, three answers: 3.9 MB exact with names, 33 KB exact with numbers, 14 KB roughly.</p><table class="stack"><thead><tr><th>Need</th><th>Choose</th></tr></thead><tbody><tr><td>“Is Asha in the list?”</td><td>Set</td></tr><tr><td>Exact count, IDs are small numbers</td><td>Bitmap</td></tr><tr><td>Only a count, a small error is fine</td><td>HyperLogLog</td></tr><tr><td>People in both A and B</td><td>Set or bitmap. HyperLogLog cannot do this well</td></tr></tbody></table></div></section><section class="band tint" id="streams" style="--figbg:var(--soft)"><div class="in"><h2>Streams: a register that everyone signs</h2><p>A stream is a notebook where you only add new lines. Each line gets an ID made from the time. Unlike a list, reading a line does not remove it.</p><figure><div class="scroll"><svg viewBox="0 0 900 300" role="img" aria-label="Each team reads every order. Inside a team, each order goes to only one worker."><path d="M185 145L255 145" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M265.0 145.0L251.0 152.0L251.0 138.0Z" fill="var(--or)"/><path d="M495 120L595 98" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M605.0 96.4L592.8 106.2L589.8 92.5Z" fill="var(--or)"/><path d="M495 173L595 197" stroke="var(--teal)" stroke-width="3" fill="none"/><path d="M605.0 199.7L589.7 203.2L593.1 189.6Z" fill="var(--teal)"/><rect x="10" y="110" width="170" height="70" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="95.0" y="140" text-anchor="middle" font-size="16.5" font-weight="700" >App</text><text x="95.0" y="162" text-anchor="middle" font-size="16.5" font-weight="500" >XADD</text><rect x="270" y="90" width="220" height="110" rx="12" fill="var(--field)" stroke="var(--field)" stroke-width="2"/><text x="380.0" y="140" text-anchor="middle" font-size="16.5" font-weight="700" style="fill:#fff">orders</text><text x="380.0" y="162" text-anchor="middle" font-size="16.5" font-weight="500" style="fill:#fff">77, 78, 79</text><rect x="610" y="20" width="280" height="90" rx="12" fill="var(--soft)" stroke="var(--or)" stroke-width="2"/><text x="750.0" y="60" text-anchor="middle" font-size="16.5" font-weight="700" >Team kitchen</text><text x="750.0" y="82" text-anchor="middle" font-size="16.5" font-weight="500" >Ravi: 77, 79 · Meena: 78</text><rect x="610" y="190" width="280" height="90" rx="12" fill="var(--tsoft)" stroke="var(--teal)" stroke-width="2"/><text x="750.0" y="230" text-anchor="middle" font-size="16.5" font-weight="700" >Team analytics</text><text x="750.0" y="252" text-anchor="middle" font-size="16.5" font-weight="500" >Bot: 77, 78, 79</text></svg></div><figcaption>Each team reads every order. Inside a team, each order goes to only one worker.</figcaption></figure><ul><li><code>XADD</code> adds a line. <code>XRANGE</code> reads old lines. <code>XREAD BLOCK</code> waits for new ones.</li><li><code>XGROUP CREATE</code> makes a team. <code>XREADGROUP</code> takes the next lines for one worker.</li><li><code>XACK</code> is the signature: “I finished this one”. Until then the line is <strong>pending</strong>.</li><li><code>XADD … MAXLEN ~ 100000</code> stops the notebook growing forever.</li></ul><p>The code adds three orders, then lets Ravi and Meena take one each. Only Ravi signs.</p><pre><code>def streams():
+    """A shared register with sign-off"""
+    r.xgroup_create("orders", "kitchen", id="0", mkstream=True)
+    for order in (77, 78, 79):
+        r.xadd("orders", {"order": order})
+    for cook in ("ravi", "meena"):
+        for _, entries in r.xreadgroup("kitchen", cook, {"orders": "&gt;"}, count=1):
+            entry_id, data = entries[0]
+            print(f"{cook} takes order {data['order']}")
+            if cook == "ravi":
+                print("ravi signs off:", r.xack("orders", "kitchen", entry_id))
+    print("still pending :", r.xpending("orders", "kitchen")["pending"], "(meena's)")
+    print("still stored  :", r.xlen("orders"), "entries (reading does not delete)")</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>ravi takes order 77
+ravi signs off: 1
+meena takes order 78
+still pending : 1 (meena's)
+still stored  : 3 entries (reading does not delete)</code></pre><p>Meena has not signed, so order 78 is still pending. If she crashes, someone can claim it. We use this in the lesson on live features.</p><table class="stack"><thead><tr><th></th><th>List</th><th>Stream</th><th>Pub/Sub</th></tr></thead><tbody><tr><td>Reader was offline</td><td>Item waits</td><td>Entry waits</td><td>Message lost</td></tr><tr><td>Many teams read the same item</td><td>No</td><td>Yes</td><td>Yes, if online</td></tr><tr><td>Read history again</td><td>No</td><td>Yes</td><td>No</td></tr><tr><td>Sign-off after work</td><td>You build it</td><td>Built in</td><td>No</td></tr></tbody></table></div></section><section class="band" id="geo" style="--figbg:var(--bg)"><div class="in"><h2>Geo: pins on a map</h2><p>Redis can store places by longitude and latitude and find what is close. But inside, it is just a sorted set! Redis cuts the map into smaller and smaller squares and turns the square into one number. Places close together usually get close numbers.</p><div class="sim" id="gbx"></div><pre><code>def geo():
+    """Who is near me?"""
+    r.geoadd("shops", (77.5946, 12.9716, "roll-point", 77.6245, 12.9352, "dosa-hub",
+                       77.6412, 12.9719, "thali-house"))
+    near = r.geosearch("shops", longitude=77.62, latitude=12.94, radius=5,
+                       unit="km", sort="ASC", withdist=True)
+    print("within 5 km :", near)
+    print("two shops   :", r.geodist("shops", "roll-point", "dosa-hub", "km"), "km apart")
+    print("it is really a", r.type("shops"))</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>within 5 km : [['dosa-hub', 0.7231], ['thali-house', 4.2273], ['roll-point', 4.4648]]
+two shops   : 5.1861 km apart
+it is really a zset</code></pre><ul><li>Remember the order: <strong>longitude first</strong>, then latitude. Mixing them up is the most common bug.</li><li>The distance is a straight line. Rivers, one-way roads and traffic are not included.</li><li>To remove a place, use <code>ZREM</code>, because it is a sorted set.</li><li>Places cannot expire alone. For moving riders you also need a “last seen” time.</li></ul></div></section><section class="band tint" id="filters" style="--figbg:var(--soft)"><div class="in"><h2>Filters: a quick “never seen it”</h2><p>TiffinGo has 10,000 real coupon codes. People try random codes all day. Asking the database each time is wasteful. A <strong>Bloom filter</strong> is a small gatekeeper. If it says “no”, the code certainly does not exist. If it says “maybe”, ask the database.</p><h3>How it works</h3><p>Take a row of lights, all off. To add a code, run it through three hash functions. Each one points to a light. Turn those on. To check a code, look at its three lights. Any light off? It was never added. All on? Probably added, but other codes may have lit them.</p><div class="sim" id="blm"></div><p>We add 10,000 real codes, check all of them, then try 10,000 fake ones.</p><pre><code>def bloom():
+    """'Never seen' is always true. 'Seen' may be wrong."""
+    r.execute_command("BF.RESERVE", "coupons", 0.01, 10_000)
+    pipe = r.pipeline(transaction=False)
+    for i in range(10_000):
+        pipe.execute_command("BF.ADD", "coupons", f"REAL{i}")
+    pipe.execute()
+    for i in range(10_000):
+        pipe.execute_command("BF.EXISTS", "coupons", f"REAL{i}")
+    print("real codes found  :", sum(pipe.execute()), "of 10000")
+    for i in range(10_000):
+        pipe.execute_command("BF.EXISTS", "coupons", f"FAKE{i}")
+    print("fake codes let in :", sum(pipe.execute()), "of 10000")
+    print("memory            :", r.memory_usage("coupons") // 1000, "KB")</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>real codes found  : 10000 of 10000
+fake codes let in : 50 of 10000
+memory            : 13 KB</code></pre><p>We allowed 1% mistakes. Here only 50 of 10,000 fake codes passed, and no real code was refused. All that in 13 KB.</p><h3>How big should it be?</h3><div class="sim" id="bsz"></div><div class="note warn"><b>Two rules</b><p>Reserve the right size at the start with <code>BF.RESERVE</code>; an overfull filter grows extra layers and gets slower. And a Bloom filter cannot delete: switching off a light might break another code.</p></div><h3>Its cousins</h3><table class="stack"><thead><tr><th>Filter</th><th>Question it answers</th><th>Example</th></tr></thead><tbody><tr><td>Cuckoo filter <code>CF.</code></td><td>Seen before? And it can delete</td><td>Coupons that get cancelled</td></tr><tr><td>Count-min sketch <code>CMS.</code></td><td>About how many times?</td><td>Searches for “biryani”</td></tr><tr><td>Top-K <code>TOPK.</code></td><td>Which are the most common?</td><td>Ten hottest dishes now</td></tr><tr><td>t-digest <code>TDIGEST.</code></td><td>What is the 95th percentile?</td><td>“95% of orders arrive within 38 minutes”</td></tr></tbody></table><p>These come built in with Redis 8. On older versions they need an extra module.</p></div></section><section class="band" id="practice" style="--figbg:var(--bg)"><div class="in"><h2>Practice</h2><div class="sim"><h3>Name the shelf</h3><div id="qz"></div></div><h3>Say it in an interview</h3><details><summary>When would you use a hash and not JSON text?</summary><p>When you often change single fields, or two people may change different fields together. If you always read and write the whole object, JSON text in a string is simpler.</p></details><details><summary>How can a list lose a job, and how do you fix it?</summary><p>LPOP removes the job before the work is done. If the worker crashes, it is gone. LMOVE keeps a copy in a “working on it” list, and a helper puts late jobs back.</p></details><details><summary>Why does a sorted set need two structures inside?</summary><p>The hash table finds one member's score at once. The skip list keeps everyone in order for ranks and ranges. Each does what the other cannot do well.</p></details><details><summary>Set, bitmap or HyperLogLog for daily users?</summary><p>Set if you need names, bitmap if IDs are small numbers and you want exact counts, HyperLogLog if about 0.81% error is fine and you only need a number.</p></details><details><summary>Can a Bloom filter say “no” for something that was added?</summary><p>No. It can only be wrong in the other direction: “maybe” for something never added.</p></details><details><summary>Is geo a special structure?</summary><p>No. It is a sorted set whose score is a number made from the location.</p></details><h3>Run the lab</h3><p>All the code is in <code>labs/lab2.py</code>. It needs a practice Redis 8, because the Bloom filter part is not in older versions.</p><div class="row"><button class="go" id="copy">Copy the full code</button><span id="copied" aria-live="polite"></span></div><details><summary>Show the full code</summary><pre id="full"><code>"""
+Redis course, Lesson 2: Data types in depth
+Shivank Agrawal - Future with Shivank
+
+HOW TO RUN
+  1. Start a practice Redis (this lab deletes everything in it):
+         docker run --rm -p 6399:6379 redis:8.10
+  2. pip install redis
+  3. python lab2.py        -&gt; runs every experiment
+     python lab2.py 3      -&gt; runs only experiment 3
+"""
+import sys
+
+import redis
+
+r = redis.Redis(host="localhost", port=6399, decode_responses=True)
+
+
+def strings():
+    """One name, one value: text, numbers and conditions"""
+    r.mset({"menu:7": "Paneer Roll", "menu:8": "Masala Dosa"})
+    print("MGET            :", r.mget("menu:7", "menu:8", "menu:404"))
+    print("INCRBY          :", r.incrby("wallet:asha", 500))
+    print("DECRBY          :", r.decrby("wallet:asha", 120))
+    print("SET NX (first)  :", r.set("coupon:asha", "used", nx=True, ex=60))
+    print("SET NX (again)  :", r.set("coupon:asha", "used", nx=True, ex=60))
+    print("GETDEL          :", r.getdel("menu:8"), "then", r.get("menu:8"))
+    r.append("log:77", "placed;")
+    r.append("log:77", "cooked;")
+    print("APPEND, STRLEN  :", r.get("log:77"), r.strlen("log:77"))
+    print("GETRANGE 0 5    :", r.getrange("log:77", 0, 5))
+
+
+def hashes():
+    """A form with boxes: change one box, leave the rest"""
+    r.hset("rider:42", mapping={"name": "Ravi", "city": "Pune", "trips": 0})
+    print("HGET    :", r.hget("rider:42", "city"))
+    print("HMGET   :", r.hmget("rider:42", "name", "phone"))
+    print("HINCRBY :", r.hincrby("rider:42", "trips", 1))
+    print("HSETNX  :", r.hsetnx("rider:42", "city", "Goa"), "(city already filled)")
+    print("HGETALL :", r.hgetall("rider:42"))
+    r.hexpire("rider:42", 60, "city")
+    print("HTTL    :", r.httl("rider:42", "city", "name"), "(-1 = no timer)")
+
+
+def bucketing():
+    """100,000 tiny facts: one key each, or 100 per hash?"""
+    def cost(save):
+        r.flushdb()
+        before = r.info("memory")["used_memory"]
+        pipe = r.pipeline(transaction=False)
+        for dish in range(100_000):
+            save(pipe, dish)
+            if dish % 1000 == 999:
+                pipe.execute()
+        return (r.info("memory")["used_memory"] - before) / 100_000
+
+    alone = cost(lambda p, d: p.set(f"price:{d}", 100 + d % 400))
+    grouped = cost(lambda p, d: p.hset(f"price:{d // 100}", d % 100, 100 + d % 400))
+    print(f"one key per dish    : {alone:.0f} bytes per dish")
+    print(f"100 dishes per hash : {grouped:.0f} bytes per dish")
+    print("price of dish 4217  :", r.hget("price:42", 17))
+
+
+def lists():
+    """A queue that survives a crashed cook"""
+    r.rpush("q:new", "o1", "o2", "o3")
+    print("simple pop      :", r.lpop("q:new"), "(if the cook crashes now, o1 is lost)")
+    job = r.lmove("q:new", "q:cooking:ravi", "LEFT", "RIGHT")
+    print("LMOVE           :", job, "| copy kept in", r.lrange("q:cooking:ravi", 0, -1))
+    print("cook crashes... :", "o2 is still in q:cooking:ravi")
+    r.lmove("q:cooking:ravi", "q:new", "LEFT", "LEFT")
+    print("put it back     :", r.lrange("q:new", 0, -1))
+    job = r.lmove("q:new", "q:cooking:meena", "LEFT", "RIGHT")
+    r.lrem("q:cooking:meena", 1, job)
+    print("Meena finishes  :", job, "| her list:", r.lrange("q:cooking:meena", 0, -1))
+    for i in range(1, 8):
+        r.lpush("recent:asha", f"dish{i}")
+        r.ltrim("recent:asha", 0, 4)
+    print("latest 5 only   :", r.lrange("recent:asha", 0, -1))
+
+
+def sets():
+    """Guest lists, and what they have in common"""
+    r.sadd("ordered:biryani", "asha", "ravi", "meena", "john")
+    r.sadd("ordered:kheer", "meena", "asha", "zoya")
+    both = sorted(r.sinter("ordered:biryani", "ordered:kheer"))
+    print("both dishes      :", both)
+    print("biryani, no kheer:", sorted(r.sdiff("ordered:biryani", "ordered:kheer")))
+    print("either           :", sorted(r.sunion("ordered:biryani", "ordered:kheer")))
+    print("how many in both :", r.sintercard(2, ["ordered:biryani", "ordered:kheer"]))
+    print("asha twice?      :", r.sadd("ordered:kheer", "asha"), "(0 = already there)")
+    print("winners          :", len(r.srandmember("ordered:biryani", 2)), "random names")
+
+
+def sorted_sets():
+    """A scoreboard that sorts itself"""
+    r.zadd("riders", {"ravi": 48, "meena": 52, "john": 31, "zoya": 48})
+    print("top 3         :", r.zrange("riders", 0, 2, desc=True, withscores=True))
+    print("ravi +5       :", r.zincrby("riders", 5, "ravi"))
+    print("ravi's place  :", r.zrevrank("riders", "ravi") + 1)
+    print("40 to 50 trips:", r.zrange("riders", 40, 50, byscore=True))
+    r.zadd("riders", {"john": 20}, gt=True)
+    print("GT keeps best :", r.zscore("riders", "john"))
+    r.zadd("names", {n: 0 for n in ("pav bhaji", "paneer roll", "pasta", "poha")})
+    print("typed 'pa'    :", r.zrange("names", "[pa", "[pa\xff", bylex=True))
+
+
+def bits():
+    """Counting active users: exact, exact but tiny, or roughly"""
+    pipe = r.pipeline(transaction=False)
+    for user in range(0, 200_000, 2):            <i># 100,000 active users</i>
+        pipe.sadd("active:set", user)
+        pipe.setbit("active:bits", user, 1)
+        pipe.pfadd("active:hll", user)
+    pipe.execute()
+    print(f"set         : {r.scard('active:set'):&gt;7,} users, {r.memory_usage('active:set', samples=0) / 1000:&gt;8,.1f} KB")
+    print(f"bitmap      : {r.bitcount('active:bits'):&gt;7,} users, {r.memory_usage('active:bits') / 1000:&gt;8,.1f} KB")
+    print(f"HyperLogLog : {r.pfcount('active:hll'):&gt;7,} users, {r.memory_usage('active:hll') / 1000:&gt;8,.1f} KB")
+
+
+def bitfields():
+    """Tiny counters, and what happens when they overflow"""
+    for mode in ("WRAP", "SAT", "FAIL"):
+        r.delete("level")
+        r.bitfield("level").set("u8", "#0", 250).execute()
+        reply = r.bitfield("level", default_overflow=mode).incrby("u8", "#0", 10).execute()
+        print(f"{mode:&lt;5}: 250 + 10 =", reply[0])
+
+
+def streams():
+    """A shared register with sign-off"""
+    r.xgroup_create("orders", "kitchen", id="0", mkstream=True)
+    for order in (77, 78, 79):
+        r.xadd("orders", {"order": order})
+    for cook in ("ravi", "meena"):
+        for _, entries in r.xreadgroup("kitchen", cook, {"orders": "&gt;"}, count=1):
+            entry_id, data = entries[0]
+            print(f"{cook} takes order {data['order']}")
+            if cook == "ravi":
+                print("ravi signs off:", r.xack("orders", "kitchen", entry_id))
+    print("still pending :", r.xpending("orders", "kitchen")["pending"], "(meena's)")
+    print("still stored  :", r.xlen("orders"), "entries (reading does not delete)")
+
+
+def geo():
+    """Who is near me?"""
+    r.geoadd("shops", (77.5946, 12.9716, "roll-point", 77.6245, 12.9352, "dosa-hub",
+                       77.6412, 12.9719, "thali-house"))
+    near = r.geosearch("shops", longitude=77.62, latitude=12.94, radius=5,
+                       unit="km", sort="ASC", withdist=True)
+    print("within 5 km :", near)
+    print("two shops   :", r.geodist("shops", "roll-point", "dosa-hub", "km"), "km apart")
+    print("it is really a", r.type("shops"))
+
+
+def bloom():
+    """'Never seen' is always true. 'Seen' may be wrong."""
+    r.execute_command("BF.RESERVE", "coupons", 0.01, 10_000)
+    pipe = r.pipeline(transaction=False)
+    for i in range(10_000):
+        pipe.execute_command("BF.ADD", "coupons", f"REAL{i}")
+    pipe.execute()
+    for i in range(10_000):
+        pipe.execute_command("BF.EXISTS", "coupons", f"REAL{i}")
+    print("real codes found  :", sum(pipe.execute()), "of 10000")
+    for i in range(10_000):
+        pipe.execute_command("BF.EXISTS", "coupons", f"FAKE{i}")
+    print("fake codes let in :", sum(pipe.execute()), "of 10000")
+    print("memory            :", r.memory_usage("coupons") // 1000, "KB")
+
+
+EXPERIMENTS = [strings, hashes, bucketing, lists, sets, sorted_sets,
+               bits, bitfields, streams, geo, bloom]
+
+
+if __name__ == "__main__":
+    pick = int(sys.argv[1]) if len(sys.argv) &gt; 1 else None
+    for number, experiment in enumerate(EXPERIMENTS, start=1):
+        if pick in (None, number):
+            print(f"\n=== {number}. {experiment.__doc__.strip().splitlines()[0]}")
+            r.flushdb()
+            experiment()
+</code></pre></details></div></section>
+<footer class="band" style="background:var(--field);color:#fff;padding-block:30px"><div class="in" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px"><span><strong>Shivank Agrawal</strong> · Future with Shivank</span><a href="../index.html" style="color:#fff">All lessons</a></div></footer>
+<script>
+{
+const $=i=>document.getElementById(i),fmt=n=>Math.round(n).toLocaleString('en-IN'),H=(i,h)=>{$(i).innerHTML=h},say=(i,t)=>{$(i).textContent=t};
+const bar=(l,w,t,c)=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:10px"><span>${l}</span><strong>${t}</strong></div><div style="height:20px;background:var(--soft);border-radius:6px;overflow:hidden"><div style="height:100%;width:${Math.min(100,Math.max(.5,w))}%;background:var(--${c||'or'})"></div></div></div>`;
+const big=(l,v)=>`<div>${l}<span class="big">${v}</span></div>`,two=a=>`<div class="two">${a.join('')}</div>`,chips=(a,c='')=>a.map(x=>`<span class="chip ${c}">${x}</span>`).join('');
+const bytes=b=>b<1e3?Math.round(b)+' B':b<1e6?(b/1e3).toFixed(1)+' KB':b<1e9?(b/1e6).toFixed(1)+' MB':b<1e12?(b/1e9).toFixed(1)+' GB':(b/1e12).toFixed(1)+' TB';
+const btns=(box,names,f,start=0)=>{const go=i=>{[...$(box).children].forEach((b,j)=>b.classList.toggle('on',i==j));f(i)};names.forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>go(i);$(box).append(b)});go(start)};
+// sliders -> result
+const calc=(id,title,S,f,note)=>{H(id,`<h3>${title}</h3><div class="two">${S.map(s=>`<div><label for="${id}${s[0]}">${s[1]}: <strong id="${id}${s[0]}v"></strong></label><input type="range" id="${id}${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}" value="${s[5]}"></div>`).join('')}</div><div id="${id}o"></div>${note?`<p style="font-size:15px;margin:.8em 0 0">${note}</p>`:''}`);const run=()=>{const v={};S.forEach(s=>{v[s[0]]=+$(id+s[0]).value;$(id+s[0]+'v').textContent=(s[7]?s[7](v[s[0]]):fmtn(v[s[0]]))+(s[6]||'')});H(id+'o',f(v))};S.forEach(s=>$(id+s[0]).addEventListener('input',run));run()},fmtn=x=>x%1?String(x):x.toLocaleString('en-IN');
+const S=t=>`<p class="say">${t}</p>`;
+// picker
+const choose=(id,title,O)=>{H(id,`<h3>${title}</h3><div class="row" id="${id}b"></div><div id="${id}o"></div>`);btns(id+'b',O.map(o=>o[0]),i=>H(id+'o',O[i][1]))};
+// step-by-step message diagram: tabs = [[name, actors, [[from,to,label,say,kind]...]]...]
+const seq=(id,title,tabs)=>{H(id,`<h3>${title}</h3>${tabs.length>1?`<div class="row" id="${id}t"></div>`:''}<div class="scroll sq" id="${id}g"></div><div class="row"><button class="go" id="${id}n"></button><button id="${id}a">Show all</button></div><p class="say" id="${id}s" aria-live="polite"></p>`);let T=tabs[0],k=0;
+const draw=()=>{const A=T[1],W=760,g=W/A.length,X=i=>g*(i+.5),h=74+T[2].length*46,c={bad:'var(--red)',ok:'var(--teal)'};let o=A.map((a,i)=>`<path d="M${X(i)} 46V${h}" stroke="var(--line)" stroke-width="2"/><rect x="${X(i)-g*.44}" y="4" width="${g*.88}" height="40" rx="9" fill="var(--field)"/><text x="${X(i)}" y="30" text-anchor="middle" style="fill:#fff" font-size="16" font-weight="700">${a}</text>`).join('');T[2].slice(0,k).forEach((s,j)=>{const y=82+j*46,a=X(s[0]),b=X(s[1]),q=c[s[4]]||'var(--or)',now=j==k-1;if(s[0]==s[1])o+=`<rect x="${a-g*.46}" y="${y-22}" width="${g*.92}" height="32" rx="8" fill="${s[4]=='bad'?'var(--rsoft)':s[4]=='ok'?'var(--tsoft)':'var(--soft)'}" stroke="${q}" stroke-width="${now?3:1.5}"/><text x="${a}" y="${y-1}" text-anchor="middle" font-size="14" font-weight="600">${s[2]}</text>`;else{const d=b>a?1:-1;o+=`<path d="M${a} ${y}H${b-d*10}" stroke="${q}" stroke-width="${now?4:2.5}"/><path d="M${b-d*2} ${y}l${-d*13}-7v14z" fill="${q}"/><text x="${(a+b)/2}" y="${y-8}" text-anchor="middle" font-size="14" font-weight="600" paint-order="stroke" stroke="var(--bg)" stroke-width="5">${s[2]}</text>`}});H(id+'g',`<svg viewBox="0 0 ${W} ${h}" style="min-width:660px" role="img" aria-label="${title}">${o}</svg>`);const all=k>=T[2].length;say(id+'s',(all?'':`Step ${k} of ${T[2].length}: `)+T[2][k-1][3]);say(id+'n',all?'Play step by step':'Next step');$(id+'a').disabled=all};
+$(id+'n').onclick=()=>{k=k>=T[2].length?1:k+1;draw()};$(id+'a').onclick=()=>{k=T[2].length;draw()};if(tabs.length>1)btns(id+'t',tabs.map(t=>t[0]),i=>{T=tabs[i];k=T[2].length;draw()});else{k=T[2].length;draw()}};
+// quiz: first option is correct; options are shown in alphabetical order
+const quiz=(id,Q)=>{H(id,`<p id="${id}n"></p><p id="${id}q" style="font-size:20px;font-weight:600"></p><div id="${id}o" style="display:grid;gap:10px"></div><p class="say" id="${id}s" aria-live="polite"></p><button id="${id}x">Next</button>`);let i=0,sc=0,done;const show=()=>{const x=Q[i];done=0;say(id+'q',x[0]);say(id+'s','Choose an answer.');say(id+'n',`Question ${i+1} of ${Q.length}`);H(id+'o','');x[1].map((t,j)=>[t,j]).sort((a,b)=>a[0]<b[0]?-1:1).forEach(([t,j])=>{const b=document.createElement('button');b.textContent=t;b.style.textAlign='left';b.onclick=()=>{if(!done&&!j)sc++;done=1;say(id+'s',(j?'Not quite. ':'Correct. ')+x[2]+(i==Q.length-1?` You got ${sc} of ${Q.length}.`:''))};$(id+'o').append(b)});say(id+'x',i==Q.length-1?'Start again':'Next')};$(id+'x').onclick=()=>{i=(i+1)%Q.length;if(!i)sc=0;show()};show()};
+const copyBtn=()=>{const c=$('copy');if(c)c.onclick=async()=>{try{await navigator.clipboard.writeText($('full').textContent);say('copied','Copied')}catch{$('full').parentElement.open=true;say('copied','Copy was blocked. Select the code below.')}}};copyBtn();
+
+H('hs','');btns('hb',['Top riders','Kitchen queue','Rider profile','Who used a coupon','How many visitors'],i=>{const S=['String','Hash','List','Set','Sorted set','HyperLogLog'],w=[4,2,1,3,5][i],t=['Sorted set: names with a score, always in order.','List: join at the back, serve from the front.','Hash: name, city and trips as boxes on one form.','Set: every name once, quick to check.','HyperLogLog: a close guess in 12 KB.'][i];H('hs',`<svg viewBox="0 0 440 230" role="img" aria-label="Kitchen shelves"><rect width="440" height="230" rx="14" fill="#ffd9c2"/>${S.map((s,j)=>{const x=22+j%3*136,y=22+(j>2)*104,on=j==w;return `<rect x="${x}" y="${y+66}" width="124" height="9" fill="#7d3b1a"/><rect x="${x+12}" y="${y}" width="100" height="66" rx="10" fill="${on?'#d9480f':'#fff'}" stroke="#7d3b1a" stroke-width="2"/><rect x="${x+24}" y="${y-8}" width="76" height="12" rx="5" fill="${on?'#7d1f00':'#c9a48d'}"/><text x="${x+62}" y="${y+40}" text-anchor="middle" font-size="${s.length>9?13.5:16}" font-weight="800" style="fill:${on?'#fff':'#24150c'}">${s}</text>`}).join('')}</svg><p>${t}</p>`)});
+calc('obj','Change one price in a saved menu',[['d','Dishes in the menu',10,500,10,100],['c','Price changes per hour',1,200,1,40]],v=>{const a=v.d*120*2*v.c,b=60*v.c;return bar('JSON text: read all, write all',100,bytes(a)+' moved','red')+bar('Hash: HSET one box',b/a*100,bytes(b)+' moved','teal')+S(`To change one price, the text way moves the whole menu twice: ${bytes(v.d*240)}. A hash moves about 60 bytes.`)},'Assumes about 120 bytes per dish.');
+{H('lst','<h3>Play with a list</h3><div id="lsv" style="min-height:52px"></div><div class="row" id="lsb"></div><p class="say" id="lss"></p>');let a=['o1','o2','o3'],n=3;const d=t=>{H('lsv','<strong>left</strong> '+chips(a)+' <strong>right</strong>');say('lss',t)};const C=[['LPUSH',()=>(a.unshift('o'+ ++n),'Joined on the left.')],['RPUSH',()=>(a.push('o'+ ++n),'Joined on the right.')],['LPOP',()=>a.length?`Served ${a.shift()} from the left.`:'(nil) The list is empty.'],['RPOP',()=>a.length?`Served ${a.pop()} from the right.`:'(nil) The list is empty.'],['LTRIM 0 2',()=>(a=a.slice(0,3),'Kept the first three. The rest are gone.')]];C.forEach(c=>{const b=document.createElement('button');b.textContent=c[0];b.onclick=()=>d(c[1]());$('lsb').append(b)});d('RPUSH then LPOP is a queue. LPUSH then LPOP is a stack. Try both.')}
+seq('lmv','A cook faints',[['LPOP',['Kitchen list','Cook Ravi','Helper'],[[1,0,'LPOP','Ravi asks for the next order.'],[0,1,'o1','He gets o1. The list forgets it.'],[1,1,'crash!','Ravi faints.','bad'],[2,0,'look for o1','The helper looks everywhere.'],[0,2,'nothing','o1 is lost. A customer is still hungry.','bad']]],['LMOVE',['Kitchen list','Ravi’s list','Cook Ravi','Helper'],[[2,0,'LMOVE','Ravi asks for the next order.'],[0,1,'o1 (copy kept)','The order moves to his own list in the same instant.'],[1,2,'o1','He starts cooking.'],[2,2,'crash!','Ravi faints.','bad'],[3,1,'anything old here?','The helper checks his list.'],[1,0,'put o1 back','o1 returns to the kitchen. Nothing is lost.','ok']]]]);
+{H('ven','<h3>Compare two guest lists</h3><div class="row" id="vnb"></div><div id="vno"></div>');const A=['ravi','john'],B=['zoya'],C=['asha','meena'];btns('vnb',['SINTER','SUNION','SDIFF'],i=>{const f=(on,x,y,a)=>a.map((n,k)=>`<text x="${x}" y="${y+k*30}" text-anchor="middle" font-size="17" font-weight="${on?800:400}" opacity="${on?1:.45}">${n}</text>`).join('');const l=i>0,m=i<2,r=i==1;H('vno',`<svg viewBox="0 0 520 230" style="width:100%;max-width:620px;display:block;margin:auto" role="img" aria-label="Two overlapping circles"><defs><clipPath id="cA"><circle cx="195" cy="115" r="105"/></clipPath><clipPath id="cB"><circle cx="325" cy="115" r="105"/></clipPath></defs><circle cx="195" cy="115" r="105" fill="${l?'var(--soft)':'var(--bg)'}" stroke="var(--or)" stroke-width="3"/><circle cx="325" cy="115" r="105" fill="${r?'var(--soft)':'var(--bg)'}" stroke="var(--teal)" stroke-width="3"/><g clip-path="url(#cA)"><circle cx="325" cy="115" r="105" fill="${m?'var(--tsoft)':'var(--bg)'}" stroke="var(--teal)" stroke-width="3"/></g><circle cx="195" cy="115" r="105" fill="none" stroke="var(--or)" stroke-width="3"/>${f(l,145,105,A)}${f(m,260,105,C)}${f(r,375,120,B)}<text x="62" y="30" text-anchor="middle" font-size="15">biryani</text><text x="458" y="30" text-anchor="middle" font-size="15">kheer</text></svg>`+S(['Ordered both: asha, meena.','Ordered either: all five people, each once.','Ordered biryani but not kheer: ravi, john. Send them a kheer offer!'][i]))})}
+{H('skp','<h3>Ride the express to place 23</h3><div class="scroll" id="skv"></div><div class="row"><button class="go" id="skn1">Next hop</button><button id="skr1">Start again</button></div><p class="say" id="sks"></p>');const path=[[2,1,'Start at the top line. It has very few stops.'],[2,17,'Express: jump straight to 17.'],[1,17,'The next express stop is 33, too far. Change to the semi-fast line.'],[1,21,'Semi-fast: to 21.'],[0,21,'The next stop is 25, too far. Change to the slow line.'],[0,22,'Slow line: 22.'],[0,23,'Place 23. Six moves, not 22.']];let k=0;const d=()=>{const X=p=>20+(p-1)*26.5,Y=l=>150-l*55;let o='';[1,4,16].forEach((s,l)=>{o+=`<path d="M${X(1)} ${Y(l)}H${X(33)}" stroke="var(--line)" stroke-width="3"/>`;for(let p=1;p<=33;p+=s)o+=`<circle cx="${X(p)}" cy="${Y(l)}" r="7" fill="var(--soft)" stroke="var(--or)" stroke-width="2"/>`});for(let i=1;i<=k;i++)o+=`<path d="M${X(path[i-1][1])} ${Y(path[i-1][0])}L${X(path[i][1])} ${Y(path[i][0])}" stroke="var(--teal)" stroke-width="6"/>`;const c=path[k];o+=`<circle cx="${X(c[1])}" cy="${Y(c[0])}" r="11" fill="var(--teal)"/><text x="${X(23)}" y="182" text-anchor="middle" font-size="15" font-weight="800">23</text><text x="${X(1)}" y="182" text-anchor="middle" font-size="14">1</text>`;H('skv',`<svg viewBox="0 0 890 195" style="width:100%;min-width:640px" role="img" aria-label="Skip list with three lines">${o}</svg>`);say('sks',c[2]);$('skn1').disabled=k==path.length-1};$('skn1').onclick=()=>{k++;d()};$('skr1').onclick=()=>{k=0;d()};d()}
+{H('bmp','<h3>Flip the switches</h3><p>Click a square. Each column is a user number.</p><div id="bmv"></div><p class="say" id="bms"></p>');const m=[[1,0,1,1,0,0,1,0,1,1,0,1],[1,1,0,1,0,0,1,0,0,1,0,0]];const d=()=>{const row=(n,a,r)=>`<div style="display:grid;grid-template-columns:3.2em repeat(12,minmax(0,1fr));gap:3px;align-items:center;margin:4px 0"><span>${n}</span>${a.map((b,i)=>r<2?`<button data-r="${r}" data-i="${i}" aria-label="${n} user ${i}: ${b?'on':'off'}" style="padding:0;${b?'background:var(--field)':''}"></button>`:`<span style="height:30px;border-radius:6px;background:${b?'var(--teal)':'var(--soft)'}"></span>`).join('')}</div>`,and=m[0].map((x,i)=>x&m[1][i]),or=m[0].map((x,i)=>x|m[1][i]),c=a=>a.reduce((x,y)=>x+y);H('bmv',row('Mon',m[0],0)+row('Tue',m[1],1)+row('AND',and,2)+row('OR',or,2));say('bms',`Monday ${c(m[0])}, Tuesday ${c(m[1])}. Both days (AND): ${c(and)}. Any day (OR): ${c(or)}. Came back: ${c(m[0])?Math.round(c(and)/c(m[0])*100):0}% of Monday’s users.`)};$('bmv').onclick=e=>{const t=e.target.dataset;if(t.r){m[t.r][t.i]^=1;d()}};d()}
+{// real small hyperloglog
+const hash=n=>{let h=n^0x9e3779b9;h=Math.imul(h^h>>>16,0x85ebca6b);h=Math.imul(h^h>>>13,0xc2b2ae35);h=Math.imul(h^h>>>16,0x27d4eb2f);return(h^h>>>15)>>>0};const est=(N,p)=>{const m=1<<p,R=new Uint8Array(m);for(let i=1;i<=N;i++){const h=hash(i),b=h>>>32-p,w=h<<p>>>0,z=Math.clz32(w)+1;if(z>R[b])R[b]=Math.min(z,33-p)}let s=0,v=0;R.forEach(x=>{s+=2**-x;v+=!x});let e=.7213/(1+1.079/m)*m*m/s;if(e<=2.5*m&&v)e=m*Math.log(m/v);return[e,R]};
+calc('hllsim','Guess the crowd',[['n','Different people',1000,200000,1000,50000],['p','Groups',4,14,1,6,'',x=>fmt(2**x)]],v=>{const[e,R]=est(v.n,v.p),er=(e/v.n-1)*100,m=1<<v.p;return two([big('Real',fmt(v.n)),big('Guess',fmt(e)),big('Off by',er.toFixed(1)+'%'),big('Memory',bytes(m*6/8))])+`<div style="display:flex;align-items:flex-end;height:90px;gap:1px;margin-top:12px">${[...R.slice(0,64)].map(x=>`<div style="flex:1;height:${x*5}%;background:var(--or)"></div>`).join('')}</div>`+S(`Each bar is the best run of zeros in one group${m>64?' (first 64 shown)':''}. With ${fmt(m)} groups the usual error is about ${(104/Math.sqrt(m)).toFixed(1)}%. Add groups and watch the guess settle.`)},'This really runs a small HyperLogLog in your browser. Redis always uses 16,384 groups.')}
+{H('gbx','<h3>Cut the city into squares</h3><p>Click anywhere on the map to drop a pin.</p><div class="two"><svg id="gsv" viewBox="0 0 320 320" style="width:100%;max-width:360px;cursor:pointer" role="img" aria-label="Map cut into squares"></svg><div><div id="gin"></div></div></div>');let P=[210,130];const code=([x,y],n)=>{let s='',a=0,b=320,c=0,d=320;for(let i=0;i<n;i++){const mx=(a+b)/2,my=(c+d)/2,r=x>=mx,u=y<my;s+=(r?'1':'0')+(u?'1':'0');r?a=mx:b=mx;u?d=my:c=my}return[s,a,c,b-a]},home=[190,150];const d=()=>{let g='<rect width="320" height="320" fill="var(--soft)"/><path d="M0 230Q120 180 160 240T320 200" stroke="var(--teal)" stroke-width="16" fill="none" opacity=".5"/>';[1,2,3,4].forEach(n=>{const[,a,c,w]=code(P,n);g+=`<rect x="${a}" y="${c}" width="${w}" height="${w}" fill="var(--or)" opacity=".16" stroke="var(--or)" stroke-width="3"/>`});g+=`<circle cx="${home[0]}" cy="${home[1]}" r="7" fill="var(--teal)"/><text x="${home[0]-10}" y="${home[1]+22}" font-size="14" font-weight="700" text-anchor="end">You</text><circle cx="${P[0]}" cy="${P[1]}" r="8" fill="var(--red)"/>`;$('gsv').innerHTML=g;const A=code(P,4)[0],B=code(home,4)[0];let k=0;while(k<8&&A[k]==B[k])k++;H('gin',`<p>Pin code<span class="big">${A}</span></p><p>Your code<span class="big">${B}</span></p>${S(`Each cut adds two bits: right half? top half? The first ${k} of 8 bits match. ${k>=4?'Close places often share the start of the code.':'Few matching bits often means far away. But not always: two places on opposite sides of a cut can be near. So Redis also checks the neighbouring squares and then measures the real distance.'}`)}`)};$('gsv').onclick=e=>{const r=$('gsv').getBoundingClientRect();P=[(e.clientX-r.left)/r.width*320,(e.clientY-r.top)/r.height*320];d()};d()}
+{const M=24,h=(s,k)=>{let x=17+k*101;for(const c of s)x=Math.imul(x,31+k*6)+c.charCodeAt(0)>>>0;x^=x>>>13;return(Math.imul(x,2654435761)>>>0)%M},L=new Set(),added=[];H('blm','<h3>Be the gatekeeper</h3><div id="bv"></div><div class="row"><label for="bi">Coupon</label><input id="bi" value="DIWALI" style="font:600 16px Manrope;min-height:44px;padding:8px;border-radius:10px;border:1.5px solid var(--or);background:var(--bg);color:var(--ink);width:9em"><button class="go" id="ba">Add</button><button id="bc">Check</button></div><p class="say" id="bs"></p>');const d=(hi=[])=>H('bv',`<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px">${Array.from({length:M},(_,i)=>`<span style="height:36px;border-radius:50%;display:grid;place-items:center;font-size:13px;border:${hi.includes(i)?'4px solid var(--teal)':'1.5px solid var(--or)'};background:${L.has(i)?'#ffc107':'var(--bg)'};color:${L.has(i)?'#24150c':'var(--ink)'}">${i}</span>`).join('')}</div>`),val=()=>$('bi').value.trim().toUpperCase()||'A',pos=s=>[...new Set([0,1,2].map(k=>h(s,k)))];const add=s=>{pos(s).forEach(i=>L.add(i));if(!added.includes(s))added.push(s)};['NEW50','PIZZA','HOLI'].forEach(add);d();say('bs','NEW50, PIZZA and HOLI are already added. Check a code that is not in the list.');$('ba').onclick=()=>{const s=val();add(s);d(pos(s));say('bs',`Added ${s}: lights ${pos(s).join(', ')} are on. ${L.size} of ${M} lights are on now.`)};$('bc').onclick=()=>{const s=val(),p=pos(s),off=p.filter(i=>!L.has(i));d(p);say('bs',off.length?`${s}: light ${off[0]} is off, so it was certainly never added. No database trip.`:added.includes(s)?`${s}: all its lights are on. Maybe! (Yes, you did add it.)`:`${s}: all its lights are on, so the filter says “maybe”. But you never added it! This is a false alarm. The database will say no.`)}}
+calc('bsz','Size a Bloom filter',[['n','Items, in millions',1,200,1,20],['p','Mistakes allowed',1,4,1,2,'',x=>['10%','1%','0.1%','0.01%'][x-1]]],v=>{const p=10**-v.p,b=-Math.log(p)/Math.log(2)**2,m=v.n*1e6*b/8;return two([big('Bits per item',b.toFixed(1)),big('Bloom filter',bytes(m)),big('A set of 8-byte IDs, about',bytes(v.n*1e6*40))])+S(`${v.n} million × ${b.toFixed(1)} bits ÷ 8 = ${bytes(m)}. Ten times fewer mistakes costs only about 4.8 more bits per item.`)});
+quiz('qz',[['Save one person’s best game score, and ignore lower ones.',['Sorted set with GT','List with LTRIM','Bitmap with BITOP'],'ZADD … GT updates only when the new score is higher.'],['Change a rider’s city without touching the name.',['Hash','JSON text in a string','HyperLogLog'],'HSET changes one box.'],['Two teams must both read every order.',['Stream with two groups','List with LPOP','A set'],'Each group gets its own copy of the reading position.'],['A counter for each player that never passes 100. Millions of players.',['Bitfield','One key per player','Pub/Sub'],'One byte per player instead of 50 or more.'],['A cook must wait for the next order without asking again and again.',['BLPOP','KEYS','GETDEL'],'It sleeps until an item arrives.'],['A Bloom filter says “no” for a code. What do you do?',['Stop. The code does not exist','Ask the database to be sure','Add the code to the filter'],'“No” is always right.'],['Remove a restaurant from a geo key.',['ZREM','GEODEL','EXPIRE'],'Geo is a sorted set inside, so ZREM works.']]);
+
+}
+</script></body></html>

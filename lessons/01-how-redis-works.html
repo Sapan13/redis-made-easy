@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How Redis works</title>
+<meta name="claude:search" content="A beginner lesson on how Redis works inside: speed, one thread, race conditions, data types, expiry and memory. Readers play with a kitchen-queue simulator, race, pipeline, timer, eviction and memory calculators, then read runnable Python with real output. Orange and white, large diagrams. Also: Redis tutorial, Redis internals explained.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a120d);--ink:light-dark(#24150c,#f8ebe1);--mute:light-dark(#6b5548,#c9b1a1);--or:light-dark(#d9480f,#ff8a4c);--field:light-dark(#d9480f,#8f2f09);--soft:light-dark(#fff0e6,#2b1c13);--line:light-dark(#eccfbd,#513525);--teal:light-dark(#0b6e69,#5cc9c1);--tsoft:light-dark(#dff3f1,#12322f);--red:light-dark(#b3142c,#ff8c9b);--rsoft:light-dark(#ffe6e9,#3d161c);--code:#24150c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:64px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.12;margin:0 0 .5em;text-wrap:balance}h1{font-size:clamp(36px,6vw,52px)}h2{font-size:clamp(29px,4.4vw,40px)}h3{font-size:24px;margin-top:1.6em}
+p{margin:0 0 1em}p,li{max-width:70ch}li{margin-bottom:.45em}a{color:var(--or)}
+.band{padding:clamp(40px,6vw,76px) max(5vw,16px)}.in{max-width:1080px;margin:auto}.tint{background:var(--soft)}
+pre,.scroll{overflow-x:auto}pre{background:var(--code);color:#fbeee4;font:14px/1.6 "JetBrains Mono",monospace;padding:18px;border-radius:12px;margin:0 0 1em}code{font:.88em "JetBrains Mono",monospace;overflow-wrap:anywhere}pre code{font:inherit;overflow-wrap:normal}pre i{color:#ffb48a;font-style:normal}
+.out{background:#0c2b29;color:#d8f5f2}
+.note{border-radius:14px;padding:18px 20px;margin:1.3em 0}.note p:last-child{margin:0}.note b:first-child{display:block;font-size:18px;margin-bottom:4px}
+.ana{background:var(--soft)}.tint .ana{background:var(--bg)}.real{background:var(--tsoft)}.warn{background:var(--rsoft)}
+.sim{background:var(--bg);border:2px solid var(--or);border-radius:18px;padding:clamp(16px,3vw,28px);margin:1.6em 0}.sim h3{margin-top:0}
+button,select,input[type=number]{font:600 16px Manrope,sans-serif;min-height:44px;border-radius:10px;border:1.5px solid var(--or);background:var(--bg);color:var(--ink);padding:8px 15px;cursor:pointer}button:hover{background:var(--soft)}button.on,button.go{background:var(--field);color:#fff}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--or)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:.8em 0}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:22px}.big{font:600 clamp(28px,5vw,42px)/1.1 Fraunces,serif;color:var(--or);display:block}
+.say{min-height:3.4em;background:var(--soft);border-radius:10px;padding:12px 14px;margin:.8em 0 0}
+table{border-collapse:collapse;width:100%;font-size:15.5px;margin:0 0 1.2em}th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}th{color:var(--mute)}
+figure{margin:1.6em 0}figure svg{width:100%;min-width:660px;height:auto;display:block}figcaption{color:var(--mute);font-size:15px;margin-top:8px}svg text{font-family:Manrope,sans-serif;fill:var(--ink)}
+nav{background:var(--bg);border-bottom:1px solid var(--line);z-index:5}nav div{display:flex;gap:20px;padding:12px max(5vw,16px);overflow-x:auto}nav a{flex:none;text-decoration:none;color:var(--ink);font-weight:600;font-size:15px}@media(min-width:900px){nav{position:sticky;top:0}}
+details{border-bottom:1px solid var(--line);padding:12px 0}summary{cursor:pointer;font-weight:800;min-height:32px}details p{margin:.6em 0}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0 3px 7.5em}.stack td::before{content:attr(data-l);float:left;width:7em;margin-left:-7.5em;color:var(--mute);font-weight:600}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i++;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<style>.deep{border:2px dashed var(--line);border-radius:14px;padding:14px 20px;margin:1.6em 0}.deep[open]{padding-bottom:6px}</style></head><body>
+<style>
+header{background:var(--field);color:#fff}header .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:32px;align-items:center}header p{color:#fff}header .by{font-weight:800}
+.kit{background:#fff4ec;color:#24150c;border-radius:20px;padding:18px}.kit svg{width:100%;display:block}.kit svg text{fill:#24150c}.kit button{background:#fff;color:#24150c;border-color:#d9480f}.kit p{color:#24150c;margin:0;font-size:15.5px;min-height:4.8em}
+</style>
+<header class="band"><div class="in"><div>
+<h1>How Redis works: one very fast chef</h1>
+<p>Redis runs your commands one at a time, on a single thread. That sounds slow. In this lesson you will see why it is actually the reason Redis is so fast, and what can go wrong.</p>
+<p>New to servers, caches or code? Read <a href="00-start-here.html" style="color:#fff">Lesson 0</a> first. Boxes called “Go deeper” are optional.</p><p>We follow one food delivery app, <strong>TiffinGo</strong>, through a busy Friday dinner.</p>
+<p class="by">Shivank Agrawal<br>Future with Shivank</p></div>
+<div class="kit"><svg viewBox="0 0 460 270" role="img" aria-label="One chef taking order tickets from a rail, one at a time">
+<rect width="460" height="270" rx="14" fill="#ffd9c2"/><rect y="196" width="460" height="74" fill="#a8562c"/><rect y="188" width="460" height="14" fill="#7d3b1a"/>
+<rect x="14" y="26" width="432" height="7" rx="3" fill="#7b7b80"/><g id="tix"></g>
+<g transform="translate(330 78)"><rect x="8" y="56" width="66" height="60" rx="16" fill="#fff"/><path d="M8 94h66v22H8z" fill="#e6e0dc"/><circle cx="41" cy="36" r="24" fill="#a86b45"/><path d="M41 12a24 24 0 0 1 0 48z" fill="#925936"/><path d="M18 26q-14-26 10-26 13-16 26 0 24 0 10 26z" fill="#fff"/><rect x="18" y="20" width="46" height="10" fill="#e6e0dc"/><circle cx="33" cy="38" r="2.6"/><circle cx="49" cy="38" r="2.6"/><path d="M34 47q7 6 14 0" stroke="#24150c" stroke-width="2.4" fill="none"/></g>
+<ellipse cx="250" cy="190" rx="52" ry="11" fill="#3a3a3f"/><rect x="298" y="185" width="46" height="8" rx="4" fill="#3a3a3f"/><g id="flame"><path d="M222 224q-10-14 4-24 2 10 8 12 2-10 10-16 4 14 12 18 6-4 6-12 12 12 2 22z" fill="#ff7a1a"/></g>
+<text id="kwait" x="20" y="256" style="fill:#fff;font-weight:800;font-size:17px">Longest wait: 0 ms</text></svg>
+<div class="row"><button id="kfast">Add 5 quick orders</button><button id="kslow">Send KEYS *</button><button id="kreset">Clear</button></div><p id="ksay" aria-live="polite">Five quick orders are stuck behind one giant KEYS order. Watch the longest wait, then clear it and try quick orders alone.</p></div>
+</div></header>
+<nav aria-label="Sections"><div><a href="#what">What it is</a><a href="#speed">Speed</a><a href="#loop">One thread</a><a href="#race">Race bug</a><a href="#pipe">Pipelining</a><a href="#types">Data types</a><a href="#packing">Packing</a><a href="#keys">Key names</a><a href="#ttl">Timers</a><a href="#memory">Full memory</a><a href="#size">Sizing</a><a href="#lab">Lab</a><a href="#interview">Interview</a><a href="#quiz">Quiz</a></div></nav>
+
+<section class="band" id="what"><div class="in"><h2>Redis is a shared kitchen counter for your servers</h2>
+<p>Every app has a main database, such as PostgreSQL or MySQL. It is safe and powerful, but it does a lot of work for each question. Redis is a second, much simpler store that keeps its data in RAM. It sits next to the database and answers small questions very quickly.</p>
+<div class="note ana"><b>Think of a restaurant</b><p>The main database is the store room in the basement: everything is there, but each trip takes time. Redis is the counter beside the chef. It is small, but salt, oil and chopped onions are within arm's reach. You don't keep a year of rice on the counter. You keep what you need again and again.</p></div>
+<figure><div class="scroll"><svg viewBox="0 0 900 270" role="img" aria-label="App servers ask Redis first, and the database only when needed">
+<g font-size="17" font-weight="700"><rect x="10" y="20" width="190" height="58" rx="10" fill="var(--soft)" stroke="var(--or)"/><text x="105" y="55" text-anchor="middle">App server 1</text><rect x="10" y="105" width="190" height="58" rx="10" fill="var(--soft)" stroke="var(--or)"/><text x="105" y="140" text-anchor="middle">App server 2</text><rect x="10" y="190" width="190" height="58" rx="10" fill="var(--soft)" stroke="var(--or)"/><text x="105" y="225" text-anchor="middle">App server 3</text>
+<rect x="375" y="60" width="200" height="148" rx="16" fill="var(--field)"/><text x="475" y="112" text-anchor="middle" style="fill:#fff" font-size="24">Redis</text><text x="475" y="142" text-anchor="middle" style="fill:#fff">data in RAM</text><text x="475" y="168" text-anchor="middle" style="fill:#fff">small and shared</text>
+<rect x="720" y="60" width="170" height="148" rx="16" fill="var(--tsoft)" stroke="var(--teal)"/><text x="805" y="112" text-anchor="middle" font-size="22">Database</text><text x="805" y="142" text-anchor="middle">data on disk</text><text x="805" y="168" text-anchor="middle">the full truth</text></g>
+<g stroke="var(--or)" stroke-width="4" fill="none"><path d="M204 49 368 108M204 134H368M204 219 368 160"/></g><path d="M579 134H712" stroke="var(--teal)" stroke-width="3" stroke-dasharray="8 7"/><text x="646" y="118" text-anchor="middle" font-size="15">only if needed</text></svg></div><figcaption>All app servers share the same Redis, so they all see the same cart, counter or login session.</figcaption></figure>
+<h3>What TiffinGo keeps in Redis</h3><ul><li><strong>Menus</strong>, so the database is not asked for the same page thousands of times.</li><li><strong>OTPs and login sessions</strong>, which must disappear by themselves.</li><li><strong>Counters</strong>, such as “212 people ordered this today”.</li><li><strong>Rider locations</strong>, which change every few seconds.</li><li><strong>The kitchen queue</strong>, so each order goes to one cook.</li></ul>
+<div class="note warn"><b>What Redis is not</b><p>It has no table joins, and all its data must fit in RAM. It can save data to disk, but how much you may lose in a crash depends on how you set that up. For most apps, orders and payments stay in the main database. (Saving to disk is covered in a future session.)</p></div>
+</div></section>
+
+<section class="band tint" id="speed"><div class="in"><h2>RAM is about a thousand times quicker than an SSD</h2>
+<p>A computer can fetch a value from RAM in roughly 100 nanoseconds. A random read from an SSD is roughly 100 microseconds. These numbers are too small to feel, so let's slow the world down until one RAM read takes <strong>one second</strong>.</p>
+<div class="sim"><h3>Slow the world down</h3><label for="hn">How many things do you need to look up? <strong id="hnv"></strong></label><input type="range" id="hn" min="1" max="20" value="1"><div class="two" id="hcards"></div><p class="say" id="hsay"></p></div>
+<p>There is a second gain. A disk database must arrange data in disk-friendly blocks. Redis has no such duty, so it can use simple memory structures, such as a hash table that jumps straight to a key.</p>
+<h3>How does Redis find a key so fast?</h3>
+<figure><div class="scroll"><svg viewBox="0 0 900 190" role="img" aria-label="A key goes through a hash function to a numbered slot which holds the value"><g font-size="17" font-weight="700" text-anchor="middle"><rect x="10" y="60" width="190" height="62" rx="10" fill="var(--bg)" stroke="var(--or)"/><text x="105" y="97">menu:7</text><rect x="290" y="60" width="180" height="62" rx="31" fill="var(--field)"/><text x="380" y="97" style="fill:#fff">hash function</text><text x="380" y="150" font-weight="600">turns a name into a number</text><g fill="var(--bg)" stroke="var(--or)"><rect x="575" y="8" width="70" height="42"/><rect x="575" y="50" width="70" height="42"/><rect x="575" y="92" width="70" height="42" fill="var(--soft)" stroke-width="4"/><rect x="575" y="134" width="70" height="42"/></g><text x="610" y="35">0</text><text x="610" y="77">1</text><text x="610" y="119">2</text><text x="610" y="161">3</text><rect x="725" y="84" width="165" height="58" rx="10" fill="var(--tsoft)" stroke="var(--teal)"/><text x="807" y="119">Paneer Roll</text></g><path d="M204 91H282M474 91 567 112M649 113H718" stroke="var(--or)" stroke-width="4"/></svg></div><figcaption>It is like a coat-check token. The number tells you which hook to go to, so nobody walks past every coat. The time stays about the same with 100 keys or 100 million.</figcaption></figure>
+<div class="note real"><b>Where you feel this</b><p>Open a shopping app and one screen may need your name, cart, address, offers and stock. If each needs a slow lookup, the delays add up. That is why the hot, repeated pieces usually sit in memory.</p></div>
+</div></section>
+
+<section class="band" id="loop"><div class="in"><h2>One thread, because the work is tiny</h2>
+<p>A thread is one worker inside a program. Many servers use lots of workers. Redis lets just one worker touch the data. A simple command needs around a microsecond of work, so one worker can do an enormous number each second. A single Redis commonly handles around 100,000 small operations a second, and more when commands are sent in batches.</p>
+<div class="note ana"><b>One chef or eight?</b><p>If every dish takes one second, eight chefs mostly bump into each other: “Are you using the salt?” “Wait, I have the pan.” One chef who never waits is faster and never mixes up two orders. If each dish took an hour, you would want eight. Redis dishes take a second.</p></div>
+<p>Those “are you using this?” checks are called <strong>locks</strong>. With one worker on the data, Redis needs none there. No waiting for locks also means the response time stays steady.</p>
+<h3>But how does one worker serve thousands of customers?</h3>
+<p>It does not stand beside one customer waiting for them to speak. It asks the operating system one question: “who is ready?” Then it serves only those. This is the <strong>event loop</strong>.</p>
+<figure><div class="scroll"><svg viewBox="0 0 900 330" role="img" aria-label="The event loop: ask who is ready, read, run, reply, small chores, repeat"><g font-size="16.5" font-weight="700" text-anchor="middle"><g fill="var(--soft)" stroke="var(--or)" stroke-width="2"><rect x="20" y="30" width="190" height="84" rx="14"/><rect x="355" y="30" width="190" height="84" rx="14"/><rect x="690" y="30" width="190" height="84" rx="14"/><rect x="522" y="220" width="190" height="84" rx="14"/><rect x="188" y="220" width="190" height="84" rx="14"/></g><text x="115" y="67">1. Who is ready?</text><text x="115" y="93" font-weight="500">ask the OS (epoll)</text><text x="450" y="67">2. Read the order</text><text x="450" y="93" font-weight="500">GET menu:7</text><text x="785" y="67">3. Run it</text><text x="785" y="93" font-weight="500">one at a time</text><text x="617" y="257">4. Send the reply</text><text x="617" y="283" font-weight="500">Paneer Roll</text><text x="283" y="257">5. Small chores</text><text x="283" y="283" font-weight="500">e.g. old timers</text></g><g stroke="var(--or)" stroke-width="4" fill="none"><path d="M214 72H346M549 72H681M770 118 690 214M518 262H386M225 216 135 122"/></g><g fill="var(--or)"><path d="M346 63l12 9-12 9zM681 63l12 9-12 9zM694 203l-7 16 17-7zM390 253l-12 9 12 9zM130 130l-1-17 15 9z"/></g></svg></div><figcaption>An idle or slow customer costs almost nothing, because the worker never waits beside them.</figcaption></figure>
+<h3>The price: one slow order holds up everyone</h3>
+<p>If one command takes 80 ms, every other customer waits 80 ms. The classic example is <code>KEYS *</code>, which walks through every key in Redis before it lets anyone else in. <code>SCAN</code> does the same job in small pieces, so others are served between the pieces.</p>
+<div class="sim"><h3>KEYS or SCAN on a busy Friday</h3><div class="row"><button id="skeys" class="on">Use KEYS</button><button id="sscan">Use SCAN</button></div><label for="skn">Keys stored: <strong id="sknv"></strong></label><input type="range" id="skn" min="1" max="10" value="3"><div id="sgantt"></div><p class="say" id="ssay" aria-live="polite"></p><p style="font-size:15px;margin:.7em 0 0">A model based on a test, where KEYS held up a GET for about 80 ms per million keys. SCAN is drawn as 1 ms pieces.</p></div>
+<table class="stack"><thead><tr><th>Avoid on big data</th><th>Why it hurts</th><th>Use instead</th></tr></thead><tbody><tr><td><code>KEYS pattern</code></td><td>Walks every key in one go</td><td><code>SCAN</code></td></tr><tr><td><code>DEL huge:key</code></td><td>Frees every item before moving on</td><td><code>UNLINK</code>, which frees in the background</td></tr><tr><td><code>HGETALL</code>, <code>SMEMBERS</code>, <code>LRANGE 0 -1</code></td><td>Returns the whole collection</td><td><code>HSCAN</code>, <code>SSCAN</code>, or a small range</td></tr><tr><td>A long Lua script</td><td>Nothing else runs until it ends</td><td>Keep scripts short</td></tr></tbody></table>
+<p>To find slow commands, use <code>SLOWLOG GET 10</code>. It lists commands that took longer than a limit you set.</p>
+<h3>We tested it</h3><p>Create 1 million keys. One connection runs the slow job. At the same time, another keeps asking for <code>menu:7</code> and remembers its longest wait.</p><details class="deep"><summary>Go deeper: show the code</summary><pre><code>def exp3_slow_command():
+    """How long does a tiny GET wait while KEYS or SCAN is walking 1M keys?"""
+    r.flushdb()
+    r.eval("for i=1,1000000 do redis.call('SET','rider:'..i,'x') end", 0)
+    r.set("menu:7", "Paneer Roll")
+
+    def worst_get_while(slow_job):
+        other = redis.Redis(host="localhost", port=6399, decode_responses=True)
+        done = threading.Event()
+
+        def run():
+            slow_job(other)
+            done.set()
+
+        t = threading.Thread(target=run)
+        t.start()
+        worst = 0
+        while not done.is_set():
+            start = time.perf_counter()
+            r.get("menu:7")
+            worst = max(worst, time.perf_counter() - start)
+        t.join()
+        return worst * 1000
+
+    <i># The pattern matches nothing, so we time the walk and not the reply.</i>
+    keys_ms = worst_get_while(lambda c: c.keys("nomatch:*"))
+    scan_ms = worst_get_while(lambda c: list(c.scan_iter("nomatch:*", count=1000)))
+    print(f"slowest GET during KEYS : {keys_ms:.0f} ms")
+    print(f"slowest GET during SCAN : {scan_ms:.1f} ms")</code></pre></details><p><strong>Output from a real run:</strong></p><pre class="out"><code>slowest GET during KEYS : 82 ms
+slowest GET during SCAN : 4.1 ms</code></pre><p>The same small GET waited about 20 times longer behind KEYS.</p>
+</div></section>
+<section class="band tint" id="race"><div class="in"><h2>Two waiters, one plate counter: the race bug</h2>
+<p>TiffinGo has 5 plates left. Two servers sell one plate each at the same moment. The right answer is 3. Step through both ways and watch the number.</p>
+<div class="sim"><h3>Sell two plates</h3><div class="row"><button id="rbad" class="on">GET, then SET</button><button id="rgood">DECR</button></div><div class="two"><div><strong>Server A</strong><div id="ra"></div></div><div><strong>Redis: plates left</strong><span class="big" id="rv">5</span></div><div><strong>Server B</strong><div id="rb"></div></div></div><div class="row"><button class="go" id="rnext">Next step</button><button id="rreset">Start again</button></div><p class="say" id="rsay" aria-live="polite"></p></div>
+<p>With <code>GET</code> then <code>SET</code>, there is a gap between reading and writing. Another server can slip into that gap. <code>DECR</code> reads, subtracts and writes as one command. Since Redis runs one command at a time, there is no gap. We say the command is <strong>atomic</strong>: it happens fully, with nobody in between.</p>
+<h3>We tested it</h3><p>Start 20 workers. In <code>unsafe</code>, each one reads the likes, adds 1 and writes back. In <code>safe</code>, each sends one <code>INCR</code>. Both do 20 × 100 = 2,000 likes.</p><details class="deep"><summary>Go deeper: show the code</summary><pre><code>def exp2_lost_update():
+    """20 workers each add 100 likes. The right answer is 2,000."""
+    def unsafe():
+        for _ in range(100):
+            likes = int(r.get("likes:unsafe"))   <i># step 1: read</i>
+            r.set("likes:unsafe", likes + 1)     <i># step 2: write (gap!)</i>
+
+    def safe():
+        for _ in range(100):
+            r.incr("likes:safe")                 <i># read + add + write in one step</i>
+
+    r.set("likes:unsafe", 0)
+    r.set("likes:safe", 0)
+    for job in (unsafe, safe):
+        workers = [threading.Thread(target=job) for _ in range(20)]
+        [w.start() for w in workers]
+        [w.join() for w in workers]
+    print("GET then SET :", r.get("likes:unsafe"), "likes (expected 2000)")
+    print("INCR         :", r.get("likes:safe"), "likes (expected 2000)")</code></pre></details><p><strong>Output from a real run:</strong></p><pre class="out"><code>GET then SET : 205 likes (expected 2000)
+INCR         : 2000 likes (expected 2000)</code></pre><p>About 1,800 likes vanished, and there was no error message. The exact number changes each run.</p>
+<p><strong>Need several steps with no gap?</strong> You can give Redis a small card with all the steps, called a Lua script. You met it in <a href="00-start-here.html#lua">Lesson 0</a>, and Lesson 4 uses it a lot. You don’t need it now.</p><details class="deep"><summary>Go deeper: several steps together (MULTI, WATCH and Lua)</summary><h3>What if I need several steps together?</h3>
+<p>Redis gives you four tools. Go from the top and stop at the first one that works for you.</p>
+<table class="stack"><thead><tr><th>Tool</th><th>In plain words</th><th>Choose it when</th></tr></thead><tbody><tr><td>One command</td><td>Already atomic: <code>INCR</code>, <code>LPUSH</code>, <code>SET … NX EX</code></td><td>A ready-made command does the job</td></tr><tr><td><code>MULTI</code> … <code>EXEC</code></td><td>“Note these down, then run them all without a break”</td><td>You don't need to look at a value halfway</td></tr><tr><td><code>WATCH</code></td><td>“Cancel my plan if anyone touched this key”</td><td>You read first, and clashes are rare</td></tr><tr><td>Lua script or function</td><td>A small recipe that runs inside Redis</td><td>You must read, decide and write in one go</td></tr></tbody></table>
+<h3>MULTI does not undo mistakes</h3>
+<p>In many SQL databases, one failed step can cancel the whole transaction. Redis is different. Here Asha pays ₹100, the second command fails because <code>note:asha</code> holds a word, and the third still runs:</p>
+<pre><code>SET wallet:asha 500
+SET note:asha hello
+MULTI
+DECRBY wallet:asha 100
+INCR note:asha            <i># mistake: "hello" is not a number</i>
+SADD paid:orders 77
+EXEC</code></pre><pre class="out"><code>1) (integer) 400
+2) (error) ERR value is not an integer or out of range
+3) (integer) 1</code></pre>
+<p>₹100 is gone and is not returned. (A command that Redis rejects while you are still queueing, such as a spelling mistake, does cancel the whole block.)</p>
+<h3>WATCH: cancel if the price tag changed</h3>
+<pre><code>with r.pipeline() as p:
+    p.watch("wallet:asha")                <i># keep an eye on this key</i>
+    balance = int(p.get("wallet:asha"))   <i># read 500</i>
+    p.multi()                             <i># start noting commands</i>
+    p.set("wallet:asha", balance - 50)
+    p.execute()                           <i># runs only if nobody changed it</i></code></pre>
+<p>In a test, another connection changed the wallet just before <code>execute()</code>. Redis refused, and Python raised <code>WatchError: Watched variable changed.</code> Your code should then read again and retry.</p>
+<h3>Lua: “first attempt starts the timer”</h3>
+<p>TiffinGo allows 5 OTP attempts per minute. The first attempt must start a 60-second timer. If the server crashes after counting but before setting the timer, the user is blocked forever. A script closes that gap:</p>
+<pre><code>local n = redis.call('INCR', KEYS[1])     <i>-- count this attempt</i>
+if n == 1 then                            <i>-- first one?</i>
+  redis.call('EXPIRE', KEYS[1], ARGV[1])  <i>-- start the 60 s timer</i>
+end
+return n                                  <i>-- tell the app the count</i></code></pre>
+<p>Run-through for Asha: attempt 1 gives <code>n = 1</code>, so the timer starts. Attempts 2 to 5 only count. On attempt 6 the app sees 6 and says “try later”. After 60 seconds the key disappears and she starts fresh.</p>
+<p>Redis 8.8 added a single command for this: <code>INCREX tries:ravi BYINT 1 UBOUND 5 EX 60 ENX</code>. It adds 1, never goes above 5, and starts the timer only once. It is new, so check that your Redis supports it. The script works on old versions too.</p>
+</details><div class="note real"><b>Where this matters</b><p>Train seats, concert tickets, coupon limits, wallet balances and “only 2 left” stock all have this same gap. It rarely shows in testing, because you test alone. It shows on sale day.</p></div>
+</div></section>
+
+<section class="band" id="pipe"><div class="in"><h2>Most of the time is spent travelling, not cooking</h2>
+<p>A command takes about a microsecond inside Redis. The trip between your app and Redis often takes hundreds of times longer. So 100 separate commands means 100 trips.</p>
+<div class="note ana"><b>Buying groceries</b><p>You need 10 items. You could walk to the shop, buy one item, walk home, and repeat 10 times. Or take a list. <strong>Pipelining</strong> is the list: send many commands together and collect all the replies together.</p></div>
+<div class="sim"><h3>Pack the trips yourself</h3><div class="two"><div><label for="pn">Commands: <strong id="pnv"></strong></label><input type="range" id="pn" min="100" max="10000" step="100" value="1000"></div><div><label for="pr">One round trip: <strong id="prv"></strong></label><input type="range" id="pr" min="0.1" max="5" step="0.1" value="0.5"></div><div><label for="pb">Commands per trip: <strong id="pbv"></strong></label><input type="range" id="pb" min="1" max="200" value="50"></div></div><div id="pbars"></div><p class="say" id="psay"></p></div>
+<h3>We tested it</h3><p>Create 10,000 orders twice. First, every <code>r.set</code> makes its own trip. Then <code>pipe.set</code> only writes on the shopping list, and <code>pipe.execute()</code> makes the trip after every 100 lines.</p><details class="deep"><summary>Go deeper: show the code</summary><pre><code>def exp1_pipeline():
+    """10,000 orders: one trip each, versus 100 orders per trip."""
+    start = time.perf_counter()
+    for i in range(10_000):
+        r.set(f"order:{i}", "placed")
+    one_by_one = time.perf_counter() - start
+
+    start = time.perf_counter()
+    pipe = r.pipeline(transaction=False)      <i># only batching, no MULTI/EXEC</i>
+    for i in range(10_000):
+        pipe.set(f"order:{i}", "placed")
+        if (i + 1) % 100 == 0:                <i># send 100 commands together</i>
+            pipe.execute()
+    batched = time.perf_counter() - start
+
+    print(f"one by one : {one_by_one:.2f} s")
+    print(f"pipelined  : {batched:.2f} s  ({one_by_one / batched:.0f}x faster)")</code></pre></details><p><strong>Output from a real run:</strong></p><pre class="out"><code>one by one : 0.93 s
+pipelined  : 0.12 s  (8x faster)</code></pre><p>About 8 times faster with Redis on the same machine. With a real network between them, the gain is usually larger.</p>
+<div class="note warn"><b>Three things to remember</b><p>A pipeline is not a transaction: other customers' commands can run between yours. You cannot use the reply of command 1 inside command 2, because replies come at the end. And don't put a million commands in one batch, because the replies pile up in memory. A few hundred to a few thousand is a sensible start.</p></div>
+<details class="deep"><summary>Go deeper: helpers around the chef, and growing bigger</summary><h3>So is Redis really single-threaded?</h3><p>Only the part that touches your data. Around the chef there are helpers:</p>
+<figure><div class="scroll"><svg viewBox="0 0 900 330" role="img" aria-label="I/O threads read and write, one main thread runs commands, background threads and a child process do slow chores"><g font-size="16.5" font-weight="700" text-anchor="middle"><g fill="var(--tsoft)" stroke="var(--teal)" stroke-width="2"><rect x="20" y="20" width="240" height="78" rx="14"/><rect x="20" y="118" width="240" height="78" rx="14"/></g><text x="140" y="54">I/O thread 1</text><text x="140" y="80" font-weight="500">reads orders, sends replies</text><text x="140" y="152">I/O thread 2</text><text x="140" y="178" font-weight="500">reads orders, sends replies</text><rect x="370" y="30" width="220" height="156" rx="18" fill="var(--field)"/><text x="480" y="98" style="fill:#fff" font-size="22">Main thread</text><text x="480" y="128" style="fill:#fff" font-weight="500">runs every command</text><rect x="690" y="58" width="190" height="100" rx="14" fill="var(--soft)" stroke="var(--or)" stroke-width="2"/><text x="785" y="103">Your data</text><text x="785" y="129" font-weight="500">in RAM</text><g fill="var(--bg)" stroke="var(--or)" stroke-width="2" stroke-dasharray="7 5"><rect x="250" y="246" width="250" height="70" rx="14"/><rect x="560" y="246" width="250" height="70" rx="14"/></g><text x="375" y="276">Background threads</text><text x="375" y="301" font-weight="500">free memory, flush files</text><text x="685" y="276">Child process</text><text x="685" y="301" font-weight="500">writes a snapshot to disk</text></g><path d="M264 59 364 95M264 157 364 124M594 108H684" stroke="var(--or)" stroke-width="4"/><path d="M440 190 395 240M520 190 640 240" stroke="var(--or)" stroke-width="2.5" stroke-dasharray="7 5"/></svg></div><figcaption>Waiters, a dishwasher and a photographer help. Only one chef cooks.</figcaption></figure>
+<ul><li><strong>I/O threads</strong> read requests and write replies. They came in Redis 6 and were redesigned in Redis 8. They are off by default (<code>io-threads 1</code>). Turn them on for a busy server with at least 4 cores, and leave a core free.</li><li><strong>Background threads</strong> do slow chores, such as freeing a big key after <code>UNLINK</code>.</li><li><strong>A child process</strong> takes snapshots while the main thread keeps serving.</li></ul>
+<h3>Other reasons Redis is quick</h3><ul><li>Its language, called <strong>RESP</strong>, says how long each piece of text is, so Redis doesn't search for where it ends.</li><li>Small collections are packed tightly together (we'll see this soon).</li><li>There is no query planner. <code>GET</code> means get.</li></ul>
+<h3>When one chef is not enough</h3>
+<p>One Redis has two ceilings: one core for commands, and the RAM of one machine. To grow, you open more kitchens. <strong>Redis Cluster</strong> splits keys into 16,384 numbered groups called slots and shares the slots between machines. Copies called replicas can take some reads and step in after a failure. (Both are covered in a future session.)</p>
+</details></div></section>
+
+<section class="band tint" id="types"><div class="in"><h2>Pick the right shelf: Redis data types</h2>
+<p>A simple key-value store sees your value as a sealed box. To add one item to a cart, you fetch the whole box, open it, add, close and send it back. Redis knows what is inside. You say “add this to that cart”, and it does.</p>
+<figure><div class="scroll"><svg viewBox="0 0 900 220" role="img" aria-label="Sealed box needs the whole cart to travel twice, Redis needs one small command"><g font-size="16.5" font-weight="700" text-anchor="middle"><text x="215" y="24" font-size="18">Sealed box</text><rect x="10" y="80" width="110" height="70" rx="12" fill="var(--bg)" stroke="var(--red)" stroke-width="2"/><text x="65" y="121">App</text><rect x="310" y="80" width="110" height="70" rx="12" fill="var(--rsoft)" stroke="var(--red)" stroke-width="2"/><text x="365" y="121">Store</text><path d="M302 98H128M128 134H302" stroke="var(--red)" stroke-width="12"/><text x="215" y="80" font-weight="500">whole cart</text><text x="215" y="168" font-weight="500">whole cart again</text><text x="685" y="24" font-size="18">Redis</text><rect x="480" y="80" width="110" height="70" rx="12" fill="var(--bg)" stroke="var(--teal)" stroke-width="2"/><text x="535" y="121">App</text><rect x="780" y="80" width="110" height="70" rx="12" fill="var(--tsoft)" stroke="var(--teal)" stroke-width="2"/><text x="835" y="121">Redis</text><path d="M598 115H772" stroke="var(--teal)" stroke-width="4"/><text x="685" y="100" font-weight="500">add 1 naan</text></g></svg></div><figcaption>Send the small instruction to the data. Don't bring all the data to the instruction.</figcaption></figure>
+<div class="sim"><h3>Walk around the shelves</h3><div class="row" id="tbtn"></div><div class="two"><div><h3 id="tname" style="margin:0"></h3><p id="tana"></p><p><strong>At TiffinGo:</strong> <span id="tuse"></span></p><p><strong>Elsewhere:</strong> <span id="telse"></span></p><p><strong>Watch out:</strong> <span id="twarn"></span></p></div><div><div id="tpic"></div><pre id="tcode" style="margin-top:14px"></pre></div></div></div>
+<h3>From feature to shelf</h3>
+<table class="stack"><thead><tr><th>You want</th><th>Use</th><th>How it works</th></tr></thead><tbody>
+<tr><td>Login session</td><td>Hash with a timer</td><td>Fields hold user and cart; the timer logs out idle users</td></tr><tr><td>Top riders</td><td>Sorted set</td><td>Score is the rating or deliveries; read the top 10</td></tr><tr><td>Limit requests</td><td>String counter, or sorted set</td><td>Count per minute, or store each request's time for an exact moving window</td></tr><tr><td>Job queue</td><td>List, or stream</td><td>List for simple work; stream when a crashed worker's job must be recovered</td></tr><tr><td>Send at 7 pm</td><td>Sorted set</td><td>Score is the time; a worker picks jobs whose time has come</td></tr><tr><td>Activity feed</td><td>List, trimmed</td><td><code>LPUSH</code> then <code>LTRIM</code> to keep the latest few hundred</td></tr><tr><td>Unique visitors</td><td>HyperLogLog, bitmap or set</td><td>Rough count, exact by number ID, or exact with names</td></tr><tr><td>One worker at a time</td><td>String lock</td><td><code>SET lock:77 token NX PX 30000</code>; delete only if the token is yours</td></tr><tr><td>Search suggestions</td><td>Sorted set, or Search</td><td>All scores 0, read by alphabet; use Search for full text</td></tr></tbody></table>
+<div class="sim"><h3>Game: which shelf?</h3><p id="gq" style="font-size:19px;font-weight:600"></p><div class="row" id="gopts"></div><p class="say" id="gsay" aria-live="polite">Pick one.</p><button id="gnext">Next question</button></div>
+</div></section>
+<section class="band" id="packing"><div class="in"><h2>Small things are packed tight</h2>
+<p>You see a hash. Inside, Redis stores it in one of two ways, and it chooses for you. A small hash becomes a <strong>listpack</strong>: all fields side by side in one block. A large one becomes a real <strong>hash table</strong>, which finds a field quickly but spends extra memory on pointers.</p>
+<div class="note ana"><b>Tiffin box or cupboard</b><p>For three items, a tiffin box is perfect: no wasted space, and you can see everything at a glance. For 5,000 items, you need a cupboard with labelled drawers. It takes more room, but you stop digging.</p></div>
+<div class="sim"><h3>When does the box become a cupboard?</h3><div class="two"><div><label for="ef">Fields in the hash: <strong id="efv"></strong></label><input type="range" id="ef" min="1" max="700" value="6"></div><div><label for="el">Longest value, in bytes: <strong id="elv"></strong></label><input type="range" id="el" min="1" max="120" value="8"></div></div><span class="big" id="eout"></span><div id="epic"></div><p class="say" id="esay"></p></div>
+<details class="deep"><summary>Go deeper: the exact names and limits</summary><table class="stack"><thead><tr><th>Type</th><th>Small form</th><th>Default limit</th><th>Large form</th></tr></thead><tbody><tr><td>Hash</td><td>listpack</td><td>512 fields, 64 bytes each</td><td>hash table</td></tr><tr><td>Sorted set</td><td>listpack</td><td>128 members, 64 bytes each</td><td>skip list + hash table</td></tr><tr><td>Set of whole numbers</td><td>intset (sorted numbers)</td><td>512 members</td><td>listpack if small enough, else hash table</td></tr><tr><td>Set of words</td><td>listpack</td><td>128 members, 64 bytes each</td><td>hash table</td></tr><tr><td>List</td><td>listpack</td><td>about 8 KB</td><td>quicklist: a chain of listpacks</td></tr><tr><td>String</td><td>int, or embstr for short text</td><td>depends on version</td><td>raw</td></tr></tbody></table>
+<p>A <strong>skip list</strong> is like a metro with express and local trains. The express lane skips many stations, then you change to the local one for the last few. That is how a sorted set jumps to rank 5,000 without walking through the first 4,999.</p>
+</details><h3>We tested it</h3><p><code>r.object("encoding", key)</code> asks Redis how it packed a value. We fill a cart to 512 fields, add one more, then delete most of them.</p><details class="deep"><summary>Go deeper: show the code</summary><pre><code>def exp4_encodings():
+    """Same data type outside, different packing inside."""
+    r.delete("cart:1", "cart:2", "ids")
+    r.hset("cart:1", mapping={f"item{i}": 1 for i in range(512)})
+    print("hash, 512 fields :", r.object("encoding", "cart:1"))
+    r.hset("cart:1", "item512", 1)
+    print("hash, 513 fields :", r.object("encoding", "cart:1"))
+    r.hdel("cart:1", *[f"item{i}" for i in range(500)])
+    print("back to 13 fields:", r.object("encoding", "cart:1"), "(no way back)")
+
+    r.hset("cart:2", "note", "x" * 65)
+    print("1 field, 65 bytes:", r.object("encoding", "cart:2"))
+
+    r.sadd("ids", 1, 2, 3)
+    print("set of numbers   :", r.object("encoding", "ids"))
+    r.sadd("ids", "vip")
+    print("add one word     :", r.object("encoding", "ids"))</code></pre></details><p><strong>Output from a real run:</strong></p><pre class="out"><code>hash, 512 fields : listpack
+hash, 513 fields : hashtable
+back to 13 fields: hashtable (no way back)
+1 field, 65 bytes: hashtable
+set of numbers   : intset
+add one word     : listpack</code></pre>
+<p>Notice the third line. After deleting 500 fields the hash is small again, but it stays a hash table. Here, the move was one-way.</p>
+<h3>Why this saves real money</h3><p>Every separate key has its own name, its own entry in Redis's main table and its own small header. Four facts in one hash share these costs.</p>
+<h3>We tested it</h3><p><code>used()</code> reads the memory in use. We store the same 4 facts for 100,000 riders in two ways and compare how much memory grew.</p><details class="deep"><summary>Go deeper: show the code</summary><pre><code>def exp6_memory():
+    """100,000 riders with 4 small facts each: 4 keys, or 1 hash?"""
+    facts = {"name": "Ravi", "city": "Pune", "bike": "EV", "stars": "4.8"}
+
+    def used():
+        return r.info("memory")["used_memory"]
+
+    def load(add_rider):
+        r.flushdb()
+        before = used()
+        pipe = r.pipeline(transaction=False)
+        for i in range(100_000):
+            add_rider(pipe, i)
+            if i % 1000 == 999:
+                pipe.execute()
+        return (used() - before) / 1e6
+
+    def many_keys(pipe, i):
+        for field, value in facts.items():
+            pipe.set(f"rider:{i}:{field}", value)
+
+    keys_mb = load(many_keys)
+    hash_mb = load(lambda pipe, i: pipe.hset(f"rider:{i}", mapping=facts))
+    print(f"4 keys per rider : {keys_mb:.0f} MB")
+    print(f"1 hash per rider : {hash_mb:.0f} MB")</code></pre></details><p><strong>Output from a real run:</strong></p><pre class="out"><code>4 keys per rider : 25 MB
+1 hash per rider : 10 MB</code></pre>
+<p>That is about 60% less memory for the same facts. But a hash is best when the facts belong together. If each fact needs to live alone or is very large, separate keys are fine.</p>
+</div></section>
+
+<section class="band tint" id="keys"><div class="in"><h2>Name keys as if a stranger will read them at 3 am</h2>
+<p>Redis has no tables or folders. The key name is the only label you get. A good name tells you what it is, whose it is and what it holds.</p>
+<div class="sim"><h3>Build a key name</h3><div class="two"><div><label for="ka">App</label><br><select id="ka"><option>tiffingo</option><option>billing</option></select></div><div><label for="kt">Thing</label><br><select id="kt"><option>order</option><option>rider</option><option>user</option></select></div><div><label for="ki">ID</label><br><select id="ki"><option>77</option><option>42</option></select></div><div><label for="kp">Part</label><br><select id="kp"><option>status</option><option>items</option><option>location</option></select></div></div><div class="row"><input type="checkbox" id="kh" style="width:24px;height:24px"><label for="kh">Keep all keys of this thing on one machine (hash tag)</label></div><span class="big" id="kout" style="font-family:'JetBrains Mono',monospace;font-size:clamp(18px,3.6vw,30px);overflow-wrap:anywhere"></span><p class="say" id="kexp"></p></div>
+<ul><li><strong>Use one style everywhere.</strong> <code>order:77</code> in one service and <code>Order_77</code> in another are two different keys.</li><li><strong>Colons are only a habit.</strong> Redis does not treat them specially, but tools group keys by them.</li><li><strong>Don't be cryptic or very long.</strong> <code>o:77:s</code> saves a few bytes and costs an engineer an hour. A 200-letter key wastes memory many times over.</li><li><strong>Add a version when the shape changes.</strong> With <code>menu:v2:7</code>, new code never reads old-shape data.</li><li><strong>Never put secrets in names.</strong> Names appear in logs and tools.</li><li><strong>Don't rely on numbered databases</strong> (<code>SELECT 1</code>) to keep apps apart. They share the same thread and memory, and Redis Cluster uses only database 0.</li></ul>
+<p>Good names also help security. An admin can allow a service only its own keys, for example <code>~billing:*</code>.</p>
+</div></section>
+
+<section class="band" id="ttl"><div class="in"><h2>TTL: every key can have a self-destruct timer</h2>
+<p>TTL means “time to live”. When it reaches zero, the key is gone. An OTP should live 5 minutes, a cached menu maybe 10, a login session 30.</p>
+<div class="note ana"><b>The milk packet</b><p>A TTL is an expiry date printed on the packet. You don't have to remember to throw it away. But if you pour new milk into a new packet and forget to print the date, it stays in the fridge forever. That is exactly the bug below.</p></div>
+<div class="sim"><h3>Try to kill the timer</h3><p>The OTP key starts with 300 seconds. Press commands and see what happens to the timer. It runs 10 times faster here.</p><div class="two"><div><code>otp:42</code><span class="big" id="tt"></span><div style="height:14px;background:var(--soft);border-radius:7px;overflow:hidden"><div id="tbar" style="height:100%;background:var(--or)"></div></div></div><pre id="tlog" style="margin:0;height:150px;overflow:auto"></pre></div><div class="row" id="tcmds"></div><p class="say" id="tsay" aria-live="polite"></p></div>
+<h3>We tested it</h3><p>After each command we print the timer with <code>r.ttl()</code>. Look for the moment it becomes -1.</p><pre><code>def exp5_ttl():
+    """Which writes keep the timer, and which ones silently kill it?"""
+    def ttl(label):
+        print(f"{label:&lt;28}TTL = {r.ttl('otp:42')}")
+
+    r.set("otp:42", "1", ex=300);          ttl("SET ... EX 300")
+    r.incr("otp:42");                      ttl("INCR")
+    r.set("otp:42", "9", keepttl=True);    ttl("SET ... KEEPTTL")
+    r.set("otp:42", "9");                  ttl("plain SET")
+    r.expire("otp:42", 300);               ttl("EXPIRE 300")
+    r.persist("otp:42");                   ttl("PERSIST")
+    print("missing key                 TTL =", r.ttl("no:such:key"))</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>SET ... EX 300              TTL = 300
+INCR                        TTL = 300
+SET ... KEEPTTL             TTL = 300
+plain SET                   TTL = -1
+EXPIRE 300                  TTL = 300
+PERSIST                     TTL = -1
+missing key                 TTL = -2</code></pre>
+<p>So <code>-1</code> means “lives forever” and <code>-2</code> means “no such key”. The rule: commands that <strong>change</strong> a value (<code>INCR</code>, <code>HSET</code>, <code>LPUSH</code>, <code>APPEND</code>) keep the timer. Commands that <strong>replace</strong> it (plain <code>SET</code>) remove it. With <code>RENAME</code>, the timer travels with the key.</p>
+<h3>A timer for one field</h3><p>Since Redis 7.4 a single field in a hash can expire: <code>HEXPIRE cart:9 60 FIELDS 1 coupon</code>. The coupon vanishes after a minute, and the cart stays. Redis 8.0 added <code>HSETEX</code> to write the field and set its timer together.</p>
+<h3>Who actually throws the old keys away?</h3>
+<p>Redis does not check every key every second, as that would keep the chef busy all day. It uses two cheap habits:</p><ul><li><strong>Lazy:</strong> when someone asks for a key, Redis checks the date. Expired? Delete it and say “not found”. You never receive an expired value from the main server.</li><li><strong>Active:</strong> about 10 times a second, Redis picks some keys that have timers and removes the expired ones. If it finds many, it keeps going for a short, limited time.</li></ul>
+<div class="sim"><h3>Clean the fridge</h3><p>Dark boxes have expired but still take up memory. Click a box to read it, or run the background sweep.</p><div id="fr"></div><div class="row"><button class="go" id="fsweep">Run one sweep</button><button id="freset">Fill again</button></div><p class="say" id="fsay" aria-live="polite"></p></div>
+<p>The result: an expired key can sit in memory for a while. If memory looks higher than expected, this is one reason.</p>
+<h3>Don't let everything expire together</h3>
+<p>At 7:00 TiffinGo loads 600 menus, each with a 10-minute timer. At 7:10 all 600 vanish at once, and 600 questions hit the database together. The fix is <strong>jitter</strong>: add a small random time to each timer.</p>
+<div class="sim"><h3>Spread the rush</h3><label for="jt">Random extra time: <strong id="jtv"></strong></label><input type="range" id="jt" min="0" max="120" step="10" value="0"><div id="jbars" style="display:flex;align-items:flex-end;gap:2px;height:170px;border-bottom:2px solid var(--or)"></div><div style="display:flex;justify-content:space-between;font-size:14px"><span>600 s</span><span>660 s</span><span>720 s</span></div><p class="say" id="jsay"></p></div>
+<pre><code>import random
+ttl = 600 + random.randint(0, 60)     <i># 10 minutes, plus up to 1 more</i>
+r.set("menu:7", menu, ex=ttl)</code></pre>
+</div></section>
+
+<section class="band tint" id="memory"><div class="in"><h2>What happens when memory is full?</h2>
+<p>You set a limit with <code>maxmemory</code>. The rule for what to do at that limit is <code>maxmemory-policy</code>. On a normal 64-bit server the default limit is 0, meaning “no limit”. Redis then keeps growing until the operating system slows down badly or kills it. So always set one.</p>
+<div class="note ana"><b>A full fridge</b><p>New food arrives and there is no space. Do you refuse it? Throw out what nobody has touched for the longest time? What people rarely eat? What expires soonest? Each answer is a Redis policy. Making space this way is called <strong>eviction</strong>.</p></div>
+<div class="sim"><h3>You are the fridge manager</h3><label for="vp">Policy </label><select id="vp"></select><p id="vexp" style="margin-top:.8em"></p><div class="two" id="vk" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px"></div><div class="row"><button class="go" id="vadd">A new menu arrives</button><button id="vreset">Reset fridge</button></div><p class="say" id="vsay" aria-live="polite"></p></div>
+<table class="stack"><thead><tr><th>Policy ending</th><th>Throws out</th><th>Good for</th></tr></thead><tbody><tr><td><code>noeviction</code></td><td>Nothing. New writes fail, reads still work</td><td>Data you must not lose</td></tr><tr><td><code>-lru</code></td><td>Not used for the longest time</td><td>Most caches; a safe first choice</td></tr><tr><td><code>-lfu</code></td><td>Used least often</td><td>A few items stay popular for long</td></tr><tr><td><code>-lrm</code> (Redis 8.6+)</td><td>Not changed for the longest time; reads don't count</td><td>Old data loses value even if it is read</td></tr><tr><td><code>-random</code></td><td>Any key</td><td>All keys are equally useful</td></tr><tr><td><code>volatile-ttl</code></td><td>Closest to its expiry</td><td>Your timers already show importance</td></tr></tbody></table>
+<p>The first word matters as well. <code>allkeys-</code> may remove any key. <code>volatile-</code> removes only keys that have a timer. If you choose <code>volatile-lru</code> and no key has a timer, there is nothing to remove, so writes fail just like <code>noeviction</code>.</p>
+<p>Redis does not keep a perfect list of who was used when, because that would cost memory. It checks a small random sample (5 keys by default) and removes the best candidate it knows. That is close enough. Our small fridge above picks the exact answer so you can see the idea.</p>
+<h3>We tested it</h3><p>Allow only 10 MB of extra memory, then try to save 20,000 photos of 1,000 bytes. That is about 20 MB, so it cannot all fit.</p><details class="deep"><summary>Go deeper: show the code</summary><pre><code>def exp7_full_memory():
+    """Fill Redis past its limit under two different rules."""
+    old = r.config_get("maxmemory*")
+    for policy in ("noeviction", "allkeys-lru"):
+        r.flushdb()
+        r.config_set("maxmemory-policy", policy)
+        r.config_set("maxmemory", r.info("memory")["used_memory"] + 10_000_000)
+        saved = 0
+        try:
+            for i in range(20_000):
+                r.set(f"photo:{i}", "x" * 1000)
+                saved += 1
+            print(f"{policy:&lt;12}: all {saved} writes OK, only {r.dbsize()} keys remain")
+        except redis.exceptions.ResponseError as error:
+            print(f"{policy:&lt;12}: write {saved + 1} failed -&gt; {error}")
+            print(" " * 14 + "reads still work:", r.get("photo:0")[:3] + "...")
+    r.config_set("maxmemory", old["maxmemory"])
+    r.config_set("maxmemory-policy", old["maxmemory-policy"])</code></pre></details><p><strong>Output from a real run:</strong></p><pre class="out"><code>noeviction  : write 9314 failed -&gt; command not allowed when used memory &gt; &#x27;maxmemory&#x27;.
+              reads still work: xxx...
+allkeys-lru : all 20000 writes OK, only 9292 keys remain</code></pre><p>Same data, same limit, very different result. One policy protects the data and fails the write. The other accepts the write and drops old keys. For the second case, about 9,300 of 20,000 photos remain.</p>
+<div class="note warn"><b>Expiry and eviction are different</b><p>Expiry: “this milk is past its date.” You chose that. Eviction: “the fridge is full, so good food must go.” If the <code>evicted_keys</code> number in <code>INFO stats</code> keeps climbing, your useful data no longer fits.</p></div>
+</div></section>
+
+<section class="band" id="size"><div class="in"><h2>How much RAM do I need?</h2><p>A tiny value is never just its own size. Redis also stores the key's name, a table entry, a header and the timer.</p>
+<div class="sim"><h3>Memory calculator for simple string keys</h3><div class="two"><div><label for="mn">Keys, in millions: <strong id="mnv"></strong></label><input type="range" id="mn" min="1" max="100" value="5"></div><div><label for="mk">Key name, bytes: <strong id="mkv"></strong></label><input type="range" id="mk" min="5" max="100" value="20"></div><div><label for="mv">Value, bytes: <strong id="mvv"></strong></label><input type="range" id="mv" min="5" max="2000" step="5" value="100"></div><div><label for="mh">Fill at most: <strong id="mhv"></strong> of the machine's RAM</label><input type="range" id="mh" min="50" max="85" step="5" value="65"></div></div><div class="row"><input type="checkbox" id="mt" checked style="width:24px;height:24px"><label for="mt">Keys have a TTL</label></div><div id="mbar" style="display:flex;height:46px;border-radius:10px;overflow:hidden;color:#fff;font-weight:800;font-size:14px"></div><div class="two" style="margin-top:16px"><div>Per key<span class="big" id="mo1"></span></div><div>Data in Redis<span class="big" id="mo2"></span></div><div>Machine RAM to plan for<span class="big" id="mo3"></span></div></div><p style="font-size:15px;margin:.8em 0 0">I assume 55 bytes of overhead, plus 30 with a timer. In tests on Redis 8.10.1 it was 39 to 87 bytes, plus about 29 to 37. Always load a sample of your own data and measure.</p></div>
+<h3>Measure instead of guessing</h3><ol><li>Load 100,000 real-looking keys into an empty Redis.</li><li>Run <code>INFO memory</code> before and after, and look at <code>used_memory</code>.</li><li>Divide the growth by 100,000. That is your true cost per key.</li></ol>
+<p>To inspect one key, use <code>MEMORY USAGE order:77</code>. To find the giants, run <code>redis-cli --bigkeys</code> (most items) or <code>redis-cli --memkeys</code> (most memory).</p>
+<h3>Why not fill the RAM completely?</h3>
+<figure><div class="scroll"><svg viewBox="0 0 900 150" role="img" aria-label="RAM split into data, gaps, buffers, snapshot copies and operating system"><g font-size="16" font-weight="700" text-anchor="middle"><rect x="5" y="20" width="520" height="64" fill="var(--field)"/><text x="265" y="58" style="fill:#fff">Your data and its overhead</text><rect x="525" y="20" width="85" height="64" fill="var(--soft)" stroke="var(--or)"/><text x="567" y="58">Gaps</text><rect x="610" y="20" width="90" height="64" fill="var(--tsoft)" stroke="var(--teal)"/><text x="655" y="58">Buffers</text><rect x="700" y="20" width="120" height="64" fill="var(--rsoft)" stroke="var(--red)"/><text x="760" y="58">Snapshot</text><rect x="820" y="20" width="75" height="64" fill="var(--bg)" stroke="var(--ink)"/><text x="857" y="58">OS</text></g><text x="5" y="122" font-size="15">Not to scale. The share of each part depends on your traffic.</text></svg></div><figcaption>All of these live in the same RAM.</figcaption></figure>
+<ul><li><strong>Gaps (fragmentation).</strong> Delete many items of different sizes and holes remain, like a car park with half-spaces. <code>mem_fragmentation_ratio</code> compares the RAM taken from the system with the RAM used. On a well-filled server, well above 1.5 is worth checking. Below 1 is worse, as it can mean part of Redis was swapped to disk.</li><li><strong>Buffers.</strong> Replies waiting for slow customers, and data waiting for replicas.</li><li><strong>Snapshots.</strong> While Redis saves a snapshot, any page of memory you change must be copied. On a write-heavy server, usage can come close to double in the worst case.</li></ul>
+<p>A common starting point is to keep <code>maxmemory</code> at 60 to 70% of the RAM if you save snapshots, and higher for a pure cache. Then adjust from what you see.</p>
+<h3>Seven ways to spend less</h3><ol><li>Give a TTL to everything you can rebuild.</li><li>Group small related facts in a hash.</li><li>Trim lists, streams and sorted sets to a maximum length.</li><li>Compress big values in your app before saving.</li><li>Use shorter field names when there are millions of records.</li><li>Use a HyperLogLog or bitmap when you only need a count.</li><li>Find and break up giant keys. If one machine is still too small, use a cluster.</li></ol>
+<div class="note real"><b>A worked example</b><p>TiffinGo tracks 5 million orders a day. Key 20 bytes, value 100 bytes, with a TTL. Per key: 20 + 100 + 55 + 30 = 205 bytes. Total: 5 million × 205 = about 1 GB. At 65% full, plan for about 1.6 GB, so a 2 GB machine is the smallest sensible choice.</p></div>
+</div></section>
+
+<section class="band tint" id="lab"><div class="in"><h2>Run it yourself</h2><p>Everything you saw above comes from one Python file with 7 small experiments. The outputs shown come from Redis 8.10.1. Your times will differ, but the pattern should not.</p>
+<ol><li>Start a practice Redis: <code>docker run --rm -p 6399:6379 redis:8.10</code></li><li>Install the client: <code>pip install redis</code></li><li>The file is in the <code>labs</code> folder (or copy it below). Run <code>python lab1.py</code></li><li>To run just one: <code>python lab1.py 3</code></li></ol>
+<div class="note warn"><b>Practice Redis only</b><p>The lab deletes all data in the Redis it connects to. That is why it uses port 6399 and not the usual 6379.</p></div>
+<div class="row"><button class="go" id="copy">Copy the full code</button><span id="copied" aria-live="polite"></span></div><details><summary>Show the full code</summary><pre id="full"><code>"""
+Redis course, Lesson 1: How Redis works
+Shivank Agrawal - Future with Shivank
+
+HOW TO RUN
+  1. Start a practice Redis (never use a real one, this lab wipes it):
+         docker run --rm -p 6399:6379 redis:8.10
+  2. pip install redis
+  3. python lab1.py          -&gt; runs all 7 experiments
+     python lab1.py 3        -&gt; runs only experiment 3
+"""
+import sys
+import threading
+import time
+
+import redis
+
+r = redis.Redis(host="localhost", port=6399, decode_responses=True)
+
+
+def exp1_pipeline():
+    """10,000 orders: one trip each, versus 100 orders per trip."""
+    start = time.perf_counter()
+    for i in range(10_000):
+        r.set(f"order:{i}", "placed")
+    one_by_one = time.perf_counter() - start
+
+    start = time.perf_counter()
+    pipe = r.pipeline(transaction=False)      <i># only batching, no MULTI/EXEC</i>
+    for i in range(10_000):
+        pipe.set(f"order:{i}", "placed")
+        if (i + 1) % 100 == 0:                <i># send 100 commands together</i>
+            pipe.execute()
+    batched = time.perf_counter() - start
+
+    print(f"one by one : {one_by_one:.2f} s")
+    print(f"pipelined  : {batched:.2f} s  ({one_by_one / batched:.0f}x faster)")
+
+
+def exp2_lost_update():
+    """20 workers each add 100 likes. The right answer is 2,000."""
+    def unsafe():
+        for _ in range(100):
+            likes = int(r.get("likes:unsafe"))   <i># step 1: read</i>
+            r.set("likes:unsafe", likes + 1)     <i># step 2: write (gap!)</i>
+
+    def safe():
+        for _ in range(100):
+            r.incr("likes:safe")                 <i># read + add + write in one step</i>
+
+    r.set("likes:unsafe", 0)
+    r.set("likes:safe", 0)
+    for job in (unsafe, safe):
+        workers = [threading.Thread(target=job) for _ in range(20)]
+        [w.start() for w in workers]
+        [w.join() for w in workers]
+    print("GET then SET :", r.get("likes:unsafe"), "likes (expected 2000)")
+    print("INCR         :", r.get("likes:safe"), "likes (expected 2000)")
+
+
+def exp3_slow_command():
+    """How long does a tiny GET wait while KEYS or SCAN is walking 1M keys?"""
+    r.flushdb()
+    r.eval("for i=1,1000000 do redis.call('SET','rider:'..i,'x') end", 0)
+    r.set("menu:7", "Paneer Roll")
+
+    def worst_get_while(slow_job):
+        other = redis.Redis(host="localhost", port=6399, decode_responses=True)
+        done = threading.Event()
+
+        def run():
+            slow_job(other)
+            done.set()
+
+        t = threading.Thread(target=run)
+        t.start()
+        worst = 0
+        while not done.is_set():
+            start = time.perf_counter()
+            r.get("menu:7")
+            worst = max(worst, time.perf_counter() - start)
+        t.join()
+        return worst * 1000
+
+    <i># The pattern matches nothing, so we time the walk and not the reply.</i>
+    keys_ms = worst_get_while(lambda c: c.keys("nomatch:*"))
+    scan_ms = worst_get_while(lambda c: list(c.scan_iter("nomatch:*", count=1000)))
+    print(f"slowest GET during KEYS : {keys_ms:.0f} ms")
+    print(f"slowest GET during SCAN : {scan_ms:.1f} ms")
+
+
+def exp4_encodings():
+    """Same data type outside, different packing inside."""
+    r.delete("cart:1", "cart:2", "ids")
+    r.hset("cart:1", mapping={f"item{i}": 1 for i in range(512)})
+    print("hash, 512 fields :", r.object("encoding", "cart:1"))
+    r.hset("cart:1", "item512", 1)
+    print("hash, 513 fields :", r.object("encoding", "cart:1"))
+    r.hdel("cart:1", *[f"item{i}" for i in range(500)])
+    print("back to 13 fields:", r.object("encoding", "cart:1"), "(no way back)")
+
+    r.hset("cart:2", "note", "x" * 65)
+    print("1 field, 65 bytes:", r.object("encoding", "cart:2"))
+
+    r.sadd("ids", 1, 2, 3)
+    print("set of numbers   :", r.object("encoding", "ids"))
+    r.sadd("ids", "vip")
+    print("add one word     :", r.object("encoding", "ids"))
+
+
+def exp5_ttl():
+    """Which writes keep the timer, and which ones silently kill it?"""
+    def ttl(label):
+        print(f"{label:&lt;28}TTL = {r.ttl('otp:42')}")
+
+    r.set("otp:42", "1", ex=300);          ttl("SET ... EX 300")
+    r.incr("otp:42");                      ttl("INCR")
+    r.set("otp:42", "9", keepttl=True);    ttl("SET ... KEEPTTL")
+    r.set("otp:42", "9");                  ttl("plain SET")
+    r.expire("otp:42", 300);               ttl("EXPIRE 300")
+    r.persist("otp:42");                   ttl("PERSIST")
+    print("missing key                 TTL =", r.ttl("no:such:key"))
+
+
+def exp6_memory():
+    """100,000 riders with 4 small facts each: 4 keys, or 1 hash?"""
+    facts = {"name": "Ravi", "city": "Pune", "bike": "EV", "stars": "4.8"}
+
+    def used():
+        return r.info("memory")["used_memory"]
+
+    def load(add_rider):
+        r.flushdb()
+        before = used()
+        pipe = r.pipeline(transaction=False)
+        for i in range(100_000):
+            add_rider(pipe, i)
+            if i % 1000 == 999:
+                pipe.execute()
+        return (used() - before) / 1e6
+
+    def many_keys(pipe, i):
+        for field, value in facts.items():
+            pipe.set(f"rider:{i}:{field}", value)
+
+    keys_mb = load(many_keys)
+    hash_mb = load(lambda pipe, i: pipe.hset(f"rider:{i}", mapping=facts))
+    print(f"4 keys per rider : {keys_mb:.0f} MB")
+    print(f"1 hash per rider : {hash_mb:.0f} MB")
+
+
+def exp7_full_memory():
+    """Fill Redis past its limit under two different rules."""
+    old = r.config_get("maxmemory*")
+    for policy in ("noeviction", "allkeys-lru"):
+        r.flushdb()
+        r.config_set("maxmemory-policy", policy)
+        r.config_set("maxmemory", r.info("memory")["used_memory"] + 10_000_000)
+        saved = 0
+        try:
+            for i in range(20_000):
+                r.set(f"photo:{i}", "x" * 1000)
+                saved += 1
+            print(f"{policy:&lt;12}: all {saved} writes OK, only {r.dbsize()} keys remain")
+        except redis.exceptions.ResponseError as error:
+            print(f"{policy:&lt;12}: write {saved + 1} failed -&gt; {error}")
+            print(" " * 14 + "reads still work:", r.get("photo:0")[:3] + "...")
+    r.config_set("maxmemory", old["maxmemory"])
+    r.config_set("maxmemory-policy", old["maxmemory-policy"])
+
+
+EXPERIMENTS = [exp1_pipeline, exp2_lost_update, exp3_slow_command,
+               exp4_encodings, exp5_ttl, exp6_memory, exp7_full_memory]
+
+if __name__ == "__main__":
+    chosen = int(sys.argv[1]) if len(sys.argv) &gt; 1 else None
+    for number, experiment in enumerate(EXPERIMENTS, start=1):
+        if chosen in (None, number):
+            print(f"\n=== Experiment {number}: {experiment.__doc__}")
+            experiment()
+    r.flushdb()
+</code></pre></details>
+<h3>Mistakes to check for in your own project</h3>
+<table class="stack"><thead><tr><th>Mistake</th><th>What you will see</th><th>Fix</th></tr></thead><tbody><tr><td><code>KEYS</code> in live code</td><td>Everything freezes for a moment</td><td><code>SCAN</code></td></tr><tr><td><code>GET</code>, change, <code>SET</code></td><td>Counts are too low under load</td><td><code>INCR</code>, or a script</td></tr><tr><td>Plain <code>SET</code> on a key with a timer</td><td>Memory grows week after week</td><td>Pass <code>EX</code> again, or <code>KEEPTTL</code></td></tr><tr><td>No <code>maxmemory</code></td><td>Redis is killed at the busiest hour</td><td>Set a limit and a policy</td></tr><tr><td>Cache left on <code>noeviction</code></td><td>Writes suddenly fail</td><td><code>allkeys-lru</code></td></tr><tr><td>Same TTL on everything</td><td>Database spikes every few minutes</td><td>Add jitter</td></tr><tr><td>One trip per command in a loop</td><td>Slow page, idle Redis</td><td>Pipeline</td></tr><tr><td>One giant key</td><td>Random slow moments</td><td>Split it; delete with <code>UNLINK</code></td></tr></tbody></table>
+<h3>The same ideas in five industries</h3>
+<table class="stack"><thead><tr><th>Industry</th><th>Feature</th><th>Idea from this lesson</th></tr></thead><tbody><tr><td>Payments</td><td>OTP and attempt limits</td><td>TTL and an atomic counter</td></tr><tr><td>Travel</td><td>Hold a seat for 8 minutes</td><td><code>SET … NX EX 480</code>; final booking in the database</td></tr><tr><td>Gaming</td><td>Live leaderboard</td><td>Sorted set</td></tr><tr><td>Video</td><td>View counts during a live match</td><td><code>INCR</code> and pipelining</td></tr><tr><td>AI apps</td><td>Chat history and tokens per user</td><td>List, hash and counters with TTL</td></tr></tbody></table>
+</div></section>
+
+<section class="band" id="interview"><div class="in"><h2>Say it in an interview</h2><p>Try each answer aloud before you open it.</p>
+<details><summary>Redis runs commands on one thread. Why is it fast?</summary><p>Data is in RAM, so each command needs about a microsecond. For such small work, locks between threads would cost more than they save. An event loop serves many connections, and the network is usually the limit, not the CPU.</p></details>
+<details><summary>What is the downside of one thread?</summary><p>One slow command delays everyone. So avoid KEYS, giant keys and long scripts. Use SCAN and UNLINK, and watch the slow log.</p></details>
+<details><summary>Did Redis become multi-threaded in version 6?</summary><p>Only for reading requests and writing replies. Commands still run one at a time on the main thread, so they stay atomic.</p></details>
+<details><summary>Is a pipeline atomic?</summary><p>No. It saves network trips. Other clients' commands may run in between. Use MULTI/EXEC or a Lua script for atomic steps.</p></details>
+<details><summary>Does MULTI/EXEC roll back?</summary><p>No. If one command fails while running, the others still take effect. Only an error while queueing cancels the block.</p></details>
+<details><summary>Why choose a sorted set for a leaderboard?</summary><p>Updating a score and finding a rank take logarithmic time, on the server. With one stored list, you would move and sort everything for each update.</p></details>
+<details><summary>A key had a TTL and now never expires. Why?</summary><p>Most likely a plain SET replaced it. Pass EX again or use KEEPTTL. PERSIST also removes a timer.</p></details>
+<details><summary>Are expired keys removed at once?</summary><p>No. They are removed when someone reads them, or by a background sweep that samples keys. Until then they use memory.</p></details>
+<details><summary>LRU or LFU?</summary><p>LRU is a good default. Choose LFU when a stable group of items is popular, because one big scan of rare items can push them out under LRU.</p></details>
+<details><summary>How would you size a Redis server?</summary><p>Load a sample, divide the memory growth by the key count, multiply by expected keys, then add room for snapshots, buffers and growth.</p></details>
+<details><summary>Can Redis replace my database?</summary><p>Sometimes, if the data fits in RAM, you look it up by key, and your saving setup matches how much loss you accept. Usually it works beside a database.</p></details>
+</div></section>
+
+<section class="band tint" id="quiz"><div class="in"><h2>Quick quiz</h2><div class="sim"><p id="qn"></p><p id="qq" style="font-size:20px;font-weight:600"></p><div id="qo" style="display:grid;gap:10px"></div><p class="say" id="qs" aria-live="polite">Choose an answer.</p><button id="qnext">Next</button></div>
+<h3>If you remember only seven things</h3><ol><li>Data in RAM makes each command tiny, so one thread is enough.</li><li>One thread means each command is atomic. It also means a slow command blocks everyone.</li><li>Trips over the network cost more than the work. Pipeline them.</li><li>Never read, change and write back in separate steps. Send one atomic instruction.</li><li>Choose the data type by the question you will ask.</li><li>Every rebuildable key gets a TTL with jitter, and plain <code>SET</code> removes the TTL.</li><li>Always set <code>maxmemory</code> and a policy that matches your data.</li></ol></div></section>
+<footer class="band" style="background:var(--field);color:#fff;padding-block:30px"><div class="in"><span><strong>Shivank Agrawal</strong> · Future with Shivank</span> <a href="../index.html" style="color:#fff;float:right">All lessons</a></div></footer>
+<script>
+{
+const $=i=>document.getElementById(i),on=(i,f)=>$(i).addEventListener('click',f),pick=(a,b)=>{$(a).classList.add('on');$(b).classList.remove('on')},R=(ids,f)=>{ids.forEach(i=>$(i).addEventListener('input',f));f()},fmt=n=>n.toLocaleString('en-IN');
+const bar=(l,w,t,c)=>`<div style="margin:12px 0"><div style="display:flex;justify-content:space-between;gap:10px"><span>${l}</span><strong>${t}</strong></div><div style="height:22px;background:var(--soft);border-radius:6px;overflow:hidden"><div style="height:100%;width:${Math.max(.6,w)}%;background:var(--${c||'or'})"></div></div></div>`;
+// kitchen
+let kq=[],kmax=0,slowSeen=0;const kdraw=()=>{$('tix').innerHTML=kq.slice(0,7).map((o,i)=>`<g transform="translate(${232-i*36} 33)"><rect width="32" height="${o.slow?66:46}" fill="${o.slow?'#b3142c':'#fff'}" stroke="#7d3b1a"/><text x="16" y="28" text-anchor="middle" style="font-size:12px;font-weight:800;${o.slow?'fill:#fff':''}">${o.slow?'KEYS':'GET'}</text>${o.slow?`<text x="16" y="50" text-anchor="middle" style="font-size:12px;fill:#fff">${o.left}</text>`:''}</g>`).join('')+(kq.length>7?`<text x="14" y="104" style="font-size:14px;font-weight:800">+${kq.length-7} more</text>`:'');$('kwait').textContent='Longest wait: '+kmax+' ms';$('flame').style.opacity=kq.length?1:.25};
+on('kfast',()=>{for(let i=0;i<5;i++)kq.push({left:1,w:0});if(kq.some(o=>o.slow))$('ksay').textContent='The quick orders are stuck. Each needs almost no work, but the chef is busy with KEYS.';kdraw()});
+on('kslow',()=>{if(!kq.some(o=>o.slow))kq.unshift({left:80,w:0,slow:1});$('ksay').textContent='KEYS on a million keys takes about 80 ms. Everyone behind it must wait.';kdraw()});
+on('kreset',()=>{kq=[];kmax=0;$('ksay').textContent='Clean kitchen. Try quick orders alone, then with KEYS.';kdraw()});
+setInterval(()=>{if(!kq.length)return;const s=kq[0].slow?4:1;kq[0].left-=s;kq.slice(1).forEach(o=>{o.w+=s;kmax=Math.max(kmax,o.w)});if(kq[0].left<=0){if(kq[0].slow)$('ksay').textContent='KEYS is done. The queue moves again, but look at the longest wait.';kq.shift()}kdraw()},240);
+kq=[{left:80,w:0,slow:1},...Array.from({length:5},()=>({left:1,w:0}))];kdraw();
+// human time
+const hum=s=>s<60?s+(s==1?' second':' seconds'):s<3600?(s/60).toFixed(0)+' minutes':s<86400?(s/3600).toFixed(1)+' hours':(s/86400).toFixed(1)+' days';
+R(['hn'],()=>{const n=+$('hn').value;$('hnv').textContent=n;$('hcards').innerHTML=[['RAM','about 100 ns',1],['SSD, random read','about 100 µs',1e3],['Hard disk, random read','about 10 ms',1e5]].map(a=>`<div><strong>${a[0]}</strong><span class="big">${hum(a[2]*n)}</span>really ${a[1]} each</div>`).join('');$('hsay').textContent=n<4?'RAM is a blink. The SSD is a tea break. The hard disk is more than a full day.':`${n} lookups one after another: still seconds from RAM, but ${hum(1000*n)} from the SSD in our slow world.`});
+// keys vs scan
+let scan=0;const sd=()=>{const m=+$('skn').value,T=m*80;$('sknv').textContent=m+' million';const w=scan?1:T;$('sgantt').innerHTML=bar(scan?'SCAN: total work, done in small pieces':'KEYS: total work, done in one go',T/8,T+' ms','red')+['Asha opens a menu','Ravi updates location','Meena pays'].map((n,i)=>bar(n+' waits',(w-(scan?0:i*10))/8,(scan?'up to 1':w-i*10)+' ms')).join('');$('ssay').textContent=scan?`The same ${T} ms of work still happens (often a little more), but customers are served between pieces.`:`Three tiny requests arrive while KEYS runs. They need microseconds, but wait up to ${T} ms.`};
+on('skeys',()=>{scan=0;pick('skeys','sscan');sd()});on('sscan',()=>{scan=1;pick('sscan','skeys');sd()});R(['skn'],sd);
+// race
+const bad=[['a','GET → sees 5',5,'A reads 5.'],['b','GET → sees 5',5,'B also reads 5, because A has not written yet. This is the gap.'],['a','SET 4',4,'A works out 5 − 1 and writes 4.'],['b','SET 4',4,'B also writes 4. Two plates were sold, but Redis says 4. One sale is lost, and later you will sell a plate you don’t have.']],good=[['a','DECR → 4',4,'Redis subtracts for A in one step.'],['b','DECR → 3',3,'Then B. It cannot enter halfway. The answer is 3, which is correct.']];let rs=bad,ri=0;
+const rr=()=>{ri=0;$('ra').innerHTML=$('rb').innerHTML='';$('rv').textContent=5;$('rnext').disabled=false;$('rsay').textContent='Both servers want to sell one plate. Press Next step.'};
+on('rnext',()=>{const s=rs[ri++];$('r'+s[0]).insertAdjacentHTML('beforeend',`<p style="margin:.4em 0"><code>${s[1]}</code></p>`);$('rv').textContent=s[2];$('rsay').textContent=s[3];$('rnext').disabled=ri>=rs.length});on('rreset',rr);on('rbad',()=>{rs=bad;pick('rbad','rgood');rr()});on('rgood',()=>{rs=good;pick('rgood','rbad');rr()});rr();
+// pipeline
+R(['pn','pr','pb'],()=>{const n=+$('pn').value,r=+$('pr').value,b=+$('pb').value,t=k=>Math.ceil(n/k)*r+n*.001,A=t(1),B=t(b),ms=x=>x<1000?x.toFixed(x<10?1:0)+' ms':(x/1000).toFixed(2)+' s';$('pnv').textContent=fmt(n);$('prv').textContent=r+' ms';$('pbv').textContent=b;$('pbars').innerHTML=bar(`One by one: ${fmt(n)} trips`,100,ms(A),'red')+bar(`Pipelined: ${fmt(Math.ceil(n/b))} trips`,B/A*100,ms(B),'teal');$('psay').textContent=b==1?'One command per trip is not a pipeline. Move the last slider.':`Cooking time is the same ${ms(n*.001)} in both. You saved ${fmt(n-Math.ceil(n/b))} trips.`});
+// types
+const box=(a,s='')=>`<div style="display:flex;flex-wrap:wrap;gap:6px">${a.map(x=>`<span style="background:var(--soft);border:1.5px solid var(--or);border-radius:8px;padding:8px 11px;font-weight:600;${s}">${x}</span>`).join('')}</div>`,kv=a=>`<table>${a.map(r=>`<tr>${r.map(c=>`<td style="padding:7px 10px">${c}</td>`).join('')}</tr>`).join('')}</table>`;
+const T=[
+['String','A sticky note. One name, one value: text, a number or raw bytes, up to 512 MB.','a cached menu, a stock count, an OTP','page views, simple locks, feature switches','don’t store a big list as text if you change one item at a time.',box(['menu:7 → Paneer Roll','plates:7 → 5']),'SET menu:7 "Paneer Roll" EX 600\nOK\nINCR orders:today\n(integer) 1'],
+['Hash','A form with labelled boxes. Read or change one box without touching the rest.','a rider’s profile, a cart','user sessions, product details','HGETALL on a hash with a million fields is slow.',kv([['name','Ravi'],['city','Pune'],['stars','4.8']]),'HSET rider:42 name Ravi city Pune\n(integer) 2\nHGET rider:42 city\n"Pune"'],
+['List','A queue at a counter. Add or take from either end in constant time.','orders waiting for the kitchen','job queues, latest activity','reaching into the middle of a long list is slow. A popped job is lost if the worker crashes; LMOVE keeps a copy.',box(['o1 →','o2 →','o3']),'RPUSH q:kitchen o1 o2 o3\n(integer) 3\nLPOP q:kitchen\n"o1"'],
+['Set','A guest list. Each name appears once, in no order.','users who used coupon DIWALI','tags, friends in common, “already seen?”','use SSCAN and not SMEMBERS on huge sets.',box(['asha','ravi']),'SADD visitors asha ravi asha\n(integer) 2\nSISMEMBER visitors asha\n(integer) 1'],
+['Sorted set','A scoreboard that keeps itself in order. Each member has a score.','top-rated riders','leaderboards, scheduled jobs, moving time windows','large ones cost more memory than plain sets.',kv([['1','meena','4.9'],['2','ravi','4.8'],['3','john','4.5']]),'ZADD riders 4.8 ravi 4.9 meena 4.5 john\n(integer) 3\nZRANGE riders 0 1 REV WITHSCORES\n1) "meena"\n2) "4.9"\n3) "ravi"\n4) "4.8"'],
+['Stream','A register that you only add to. Teams of workers share it, and each entry stays “pending” until someone signs it off.','every order event: placed, cooked, delivered','event logs, reliable queues','it grows forever unless you trim it.',box(['…295-0 placed','…310-0 cooked','…402-0 delivered']),'XADD orders * id 77 status placed\n"1798108129295-0"\n<i># the ID starts with the time</i>'],
+['Bitmap','A long row of light switches, one for each user number. On or off.','was user 42 active today?','daily active users, streaks','user number 4 billion needs a row that long, so IDs should be compact.',`<div style="display:flex;gap:4px;flex-wrap:wrap">${[1,0,1,1,0,0,1,0,1,1,0,1].map(b=>`<span style="width:28px;height:36px;border:1.5px solid var(--or);border-radius:5px;background:${b?'var(--field)':'var(--bg)'}"></span>`).join('')}</div>`,'SETBIT active:today 42 1\n(integer) 0\nBITCOUNT active:today\n(integer) 1\n<i># 100 million users = 12.5 MB</i>'],
+['Bitfield','Many tiny number counters squeezed into one string.','small level or health values for each player','sensor flags, compact counters','you must decide the number of bits. u8 holds only 0 to 255.',box(['200','17','3','90']),'BITFIELD bf SET u8 0 200 GET u8 0\n1) (integer) 0\n2) (integer) 200\n<i># old value, then new value</i>'],
+['HyperLogLog','A clever guesser. It counts different people without remembering who they were.','roughly how many different visitors today','unique views, unique searches','the count is off by about 0.81% on average, and you can’t ask “was Asha here?”',box(['about 1,000,000 people in at most 12 KB']),'PFADD visitors:today a b c a\n(integer) 1\nPFCOUNT visitors:today\n(integer) 3'],
+['Geo','A pin board map. Ask who is near a point.','restaurants within 3 km','cabs, stores, delivery riders','distance is a straight line, not the road.',box(['dosa-hub: 0.76 km']),'GEOADD shops 77.6245 12.9352 dosa-hub\n(integer) 1\nGEOSEARCH shops FROMLONLAT 77.62 12.93\n  BYRADIUS 3 km ASC WITHDIST\n1) 1) "dosa-hub"\n   2) "0.7566"'],
+['Pub/Sub','A loudspeaker. Whoever is listening now hears it. It is not recorded. (Not a storage type, but it lives in Redis too.)','“your rider has arrived” to open apps','live alerts, “clear your cache” signals','if you were offline, the message is gone. Use a stream if that matters.',box(['speaker → app 1','speaker → app 2']),'<i># window 1</i>\nSUBSCRIBE order:77\n<i># window 2</i>\nPUBLISH order:77 arrived\n(integer) 1'],
+['JSON','A folder inside a folder. Read or edit one page of a nested document.','a menu with sections, dishes and options','product catalogues, AI chat state','built in from Redis 8. Older versions and Valkey need a module.',kv([['name','Roll'],['price','90']]),'JSON.SET menu:7 $ \'{"name":"Roll","price":90}\'\nOK\nJSON.GET menu:7 $.price\n"[90]"'],
+['Search','The index at the back of a book. Find records by words, numbers or tags.','spicy dishes under ₹150','product search, log lookup','the index uses extra memory and every write must update it.',box(['spicy → 7, 12, 31','under 150 → 7, 31']),'FT.CREATE dishes ON HASH PREFIX 1 dish:\n  SCHEMA name TEXT price NUMERIC\nFT.SEARCH dishes "@price:[0 150]"'],
+['Vectors','A map of meanings. Similar things sit close together.','“something like biryani”','AI search, recommendations','you need an AI model to create the numbers. Vector sets arrived in Redis 8 as a beta.',box(['biryani ●','pulao ●','','cold coffee ●']),'VADD dishes VALUES 3 0.9 0.1 0.2 biryani\n(integer) 1\nVSIM dishes VALUES 3 0.8 0.1 0.2 COUNT 2\n<i># real vectors have hundreds of numbers</i>'],
+['Bloom filter','A bouncer with a good but imperfect memory. “Never seen you” is always true. “I think I’ve seen you” may be wrong.','has this coupon code ever existed?','skip useless database lookups','a basic one cannot forget an item. Its relatives: Cuckoo filter (can delete), Count-min sketch (how often), Top-k (most common), t-digest (percentiles).',box(['definitely not','probably yes']),'BF.ADD seen o77\n(integer) 1\nBF.EXISTS seen o99\n(integer) 0'],
+['Time series','A heart-rate chart: numbers with a time.','orders per minute','machine sensors, stock prices','set how long to keep raw points.',`<svg viewBox="0 0 260 80" style="width:100%"><polyline points="5,65 45,50 85,55 125,25 165,12 205,30 255,45" fill="none" stroke="var(--or)" stroke-width="4"/></svg>`,'TS.ADD orders:pune * 212\n<i># * means “now”</i>'],
+['Array','Numbered lockers. Go straight to locker 5,000.','seat map of a venue','sensor readings by position','new in Redis 8.8, so many servers don’t have it yet.',box(['0: A','1: B','2: empty','3: C']),'<i># read the official docs for your\n# version before you use it</i>']];
+const tsel=i=>{const t=T[i];[...$('tbtn').children].forEach((b,j)=>b.classList.toggle('on',i==j));$('tname').textContent=t[0];$('tana').textContent=t[1];$('tuse').textContent=t[2]+'.';$('telse').textContent=t[3]+'.';$('twarn').textContent=t[4];$('tpic').innerHTML=t[5];$('tcode').innerHTML='<code>'+t[6]+'</code>'};
+T.forEach((t,i)=>{const b=document.createElement('button');b.textContent=t[0];b.onclick=()=>tsel(i);$('tbtn').append(b)});tsel(4);
+// quiz engine
+const quiz=(Q,q,o,s,nx,n)=>{let i=0,sc=0,done;const show=()=>{const x=Q[i];done=0;$(q).textContent=x[0];$(s).textContent='Choose an answer.';if(n)$(n).textContent=`Question ${i+1} of ${Q.length}`;$(o).innerHTML='';x[1].map((t,j)=>[t,j]).sort((a,b)=>a[0]<b[0]?-1:1).forEach(([t,j])=>{const b=document.createElement('button');b.textContent=t;b.style.textAlign='left';b.onclick=()=>{if(!done&&j==0)sc++;done=1;$(s).textContent=(j==0?'Correct. ':'Not quite. ')+x[2]+(i==Q.length-1?` You got ${sc} of ${Q.length}.`:'')};$(o).append(b)});$(nx).textContent=i==Q.length-1?'Start again':'Next'};on(nx,()=>{i=(i+1)%Q.length;if(!i)sc=0;show()});show()};
+quiz([['Show the top 10 riders by deliveries this week.',['Sorted set','List','Bitmap','String'],'It keeps members in score order for you.'],['Each order must go to one cook, and a crashed cook’s order must not be lost.',['Stream','Pub/Sub','HyperLogLog','Set'],'A stream keeps an entry pending until a worker confirms it.'],['About how many different people opened the app today? A rough number is fine.',['HyperLogLog','List','Sorted set','Hash'],'It needs at most 12 KB, even for millions of people.'],['Store a user’s name, city and plan, and update only the city.',['Hash','List','HyperLogLog','Pub/Sub'],'Change one field, leave the rest.'],['Which customers used both coupons?',['Set','String','Stream','Bitfield'],'SINTER finds the common members on the server.'],['Tell all open screens “order ready”. Missing it is okay.',['Pub/Sub','Sorted set','Bitmap','Hash'],'Live, and nothing is stored.'],['Find restaurants within 3 km.',['Geo','List','Bitmap','Set'],'GEOSEARCH does this directly.']],'gq','gopts','gsay','gnext');
+quiz([['Why does Redis need no locks around its data?',['Only one thread runs commands','The data is read-only','Locks are done by the network card'],'With one worker on the data, there is nobody to clash with.'],['You run KEYS * on 5 million keys. Who is affected?',['Every client of that Redis','Only your own connection','Only clients that are writing'],'Everyone shares the same thread.'],['What does pipelining mainly save?',['Network round trips','Memory used by keys','Disk writes for snapshots'],'The work in Redis is the same. The travel shrinks.'],['A key has 200 s left. You run a plain SET on it. What does TTL show?',['-1, it now lives forever','200, the timer stays','-2, the key is gone'],'Plain SET removes the timer. Use EX or KEEPTTL.'],['Two servers sell plates with GET, then SET. What can go wrong?',['One sale is not counted','Redis stops','The key gets a timer'],'Both can read the same number. DECR does it in one step.'],['Policy is volatile-lru, and no key has a TTL. Memory fills up. What happens?',['New writes fail','The oldest keys are removed','Redis restarts'],'volatile policies can remove only keys with a TTL.'],['A key expired one second ago, and nobody has read it. Is it still in memory?',['It may be','Never','Always, until a restart'],'The background sweep works on samples, so it can take a while.']],'qq','qo','qs','qnext','qn');
+// encoding
+R(['ef','el'],()=>{const f=+$('ef').value,l=+$('el').value,ok=f<=512&&l<=64;$('efv').textContent=f;$('elv').textContent=l;$('eout').textContent=ok?'listpack':'hashtable';$('epic').innerHTML=`<div style="display:flex;flex-wrap:wrap;gap:${ok?0:12}px;margin:12px 0">${Array.from({length:Math.min(f,24)},()=>`<span style="width:30px;height:30px;border:1.5px solid var(--bg);background:var(--${ok?'teal':'or'})"></span>`).join('')}${f>24?`<span style="align-self:center;margin-left:8px">+${f-24} more</span>`:''}</div>`;$('esay').textContent=ok?'Tiffin box: everything sits side by side in one block of memory.':`Cupboard: ${f>512?'more than 512 fields':'a value longer than 64 bytes'}. One such change is enough to switch the whole hash.`});
+// key builder
+const kd=()=>{const [a,t,i,p]=['ka','kt','ki','kp'].map(x=>$(x).value),h=$('kh').checked;$('kout').textContent=h?`${a}:{${t}:${i}}:${p}`:`${a}:${t}:${i}:${p}`;$('kexp').textContent=h?`In a cluster, Redis uses only the part in { } to choose the machine. So every key with {${t}:${i}} lands together, and one script can use them all.`:`Read it aloud: in ${a}, the ${p} of ${t} number ${i}. A stranger can understand it.`};['ka','kt','ki','kp','kh'].forEach(i=>$(i).addEventListener('change',kd));kd();
+// ttl
+let ttl=300,log=[],alive=1;const td=()=>{$('tt').textContent=alive?(ttl===null?'No timer (-1)':Math.ceil(ttl)+' s'):'Key gone (-2)';$('tbar').style.width=alive?(ttl===null?100:ttl/3)+'%':'0';$('tbar').style.background=ttl===null?'var(--red)':'var(--or)'};
+[['INCR otp:42','Changed in place. The timer keeps running.',()=>{if(!alive){alive=1;ttl=null;return 'The key was gone, so INCR created a new one, with no timer!'}}],['SET otp:42 9','Replaced. The timer is gone, and this key now lives forever. This is the classic bug.',()=>{alive=1;ttl=null}],['SET otp:42 9 KEEPTTL','Replaced, but you asked to keep the timer.',()=>{if(!alive){alive=1;ttl=null;return 'There was no old timer to keep, so the new key has none.'}}],['SET otp:42 9 EX 300','Replaced with a fresh timer. The safest habit.',()=>{alive=1;ttl=300}],['EXPIRE otp:42 300','The timer restarts at 300.',()=>{if(!alive)return 'Reply 0: there is no key to set a timer on.';ttl=300}],['PERSIST otp:42','The timer is removed on purpose.',()=>{if(!alive)return 'Reply 0: there is no key.';ttl=null}]].forEach(c=>{const b=document.createElement('button');b.textContent=c[0].replace(' otp:42','');b.onclick=()=>{const m=c[2]();$('tsay').textContent=m||c[1];log.unshift('> '+c[0]);$('tlog').textContent=log.slice(0,12).join('\n');td()};$('tcmds').append(b)});
+$('tlog').textContent='> SET otp:42 1 EX 300';log=['> SET otp:42 1 EX 300'];$('tsay').textContent='The clock is running. Press SET and watch the timer disappear.';td();setInterval(()=>{if(alive&&ttl!==null){ttl-=5;if(ttl<=0){alive=0;ttl=null;$('tsay').textContent='Time over. Redis now says the key does not exist.'}td()}},500);
+// fridge
+let fk;const fd=()=>{$('fr').innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px">${fk.map((k,i)=>`<button data-i="${i}" aria-label="${k==2?'Empty space':k?'Expired key '+i:'Live key '+i}" style="padding:0;${k==2?'border-style:dashed;opacity:.35':k?'background:var(--ink)':'background:var(--soft)'}"></button>`).join('')}</div>`},left=()=>fk.filter(k=>k==1).length,fr=()=>{fk=Array.from({length:48},()=>Math.random()<.45?1:0);fd();$('fsay').textContent=`${left()} of 48 keys have expired but are still in memory.`};
+$('fr').addEventListener('click',e=>{const i=e.target.dataset.i;if(i===undefined)return;const k=fk[i];if(k==1)fk[i]=2;$('fsay').textContent=k==1?'Lazy delete: you asked, Redis saw the old date, removed it and answered “not found”.':k?'Nothing here.':'Still fresh, so you get the value.';fd()});
+on('fsweep',()=>{const c=fk.map((k,i)=>i).filter(i=>fk[i]!=2).sort(()=>Math.random()-.5).slice(0,20),h=c.filter(i=>fk[i]==1);h.forEach(i=>fk[i]=2);fd();$('fsay').textContent=`Checked ${c.length} random keys and removed ${h.length}. ${left()} expired keys are still hiding.`});on('freset',fr);fr();
+// jitter
+R(['jt'],()=>{const j=+$('jt').value,b=Array(24).fill(0);for(let i=0;i<600;i++)b[Math.min(23,Math.floor(((i*.6180339)%1)*j/5))]++;const m=Math.max(...b);$('jtv').textContent=j?`0 to ${j} s`:'none';$('jbars').innerHTML=b.map(n=>`<div style="flex:1;height:${n?Math.max(2,n/6):0}%;background:var(--${m>300?'red':'or'})"></div>`).join('');$('jsay').textContent=j?`The worst 5 seconds now has about ${m} menus expiring, not 600.`:'All 600 menus expire in the same moment. The database gets the full hit.'});
+// eviction
+const P={'noeviction':'Refuse new food. Nothing is thrown out.','allkeys-lru':'Remove what was used longest ago.','allkeys-lfu':'Remove what is used least often.','allkeys-lrm':'Remove what was changed longest ago. Reading does not help it.','allkeys-random':'Close your eyes and pick one.','volatile-lru':'Among keys with a timer, remove what was used longest ago.','volatile-lfu':'Among keys with a timer, remove the least often used.','volatile-lrm':'Among keys with a timer, remove what was changed longest ago.','volatile-random':'Pick any key that has a timer.','volatile-ttl':'Remove the key that will expire soonest.'};
+let V,vn;const vd=h=>{$('vk').innerHTML=V.map(k=>`<div style="background:var(--${k.nw?'tsoft':'soft'});border-radius:10px;padding:12px;font-size:14.5px"><strong style="font-size:16px">${k.n}</strong><br>used ${k.u} min ago<br>${k.f} uses<br>changed ${k.m} min ago<br>${k.t?'expires in '+k.t+' min':'no timer'}</div>`).join('');$('vexp').textContent=P[$('vp').value]},vr=()=>{vn=0;V=[['menu:dosa',2,900,50,8],['menu:kheer',45,12,20,30],['menu:pasta',5,3,90,12],['offer:diwali',30,400,10,2],['config:fees',60,700,300,0],['menu:thali',12,80,5,25]].map(a=>({n:a[0],u:a[1],f:a[2],m:a[3],t:a[4]}));vd();$('vsay').textContent='The fridge is full with 6 keys. Choose a policy, then let a new menu arrive.'};
+$('vp').innerHTML=Object.keys(P).map(p=>`<option${p=='allkeys-lru'?' selected':''}>${p}</option>`).join('');$('vp').addEventListener('change',()=>vd());on('vreset',vr);
+on('vadd',()=>{const p=$('vp').value,c=p[0]=='v'?V.filter(k=>k.t):V;if(p=='noeviction'||!c.length){$('vsay').textContent=p=='noeviction'?'Error: the write is refused. Reads still work.':'No key has a timer, so there is nothing to remove. The write fails.';return}const e=p.split('-')[1],g={lru:k=>k.u,lfu:k=>-k.f,lrm:k=>k.m,ttl:k=>-k.t,random:()=>Math.random()}[e],s=c.map(k=>[g(k),k]).sort((a,b)=>b[0]-a[0])[0][1],why={lru:`last used ${s.u} minutes ago`,lfu:`used only ${s.f} times`,lrm:`last changed ${s.m} minutes ago`,ttl:`only ${s.t} minutes left`,random:'pure luck'}[e];V=V.filter(k=>k!=s);V.forEach(k=>{k.u++;k.m++;k.nw=0});V.push({n:'menu:new'+(++vn),u:0,f:1,m:0,t:20,nw:1});vd();$('vsay').textContent=`Removed ${s.n}: ${why}.${s.n=='config:fees'?' Careful! That was a setting, not a cache. Keep such keys on a separate Redis or use a volatile policy.':''}${s.nw===0&&e=='lfu'?' LFU is hard on newcomers. Real Redis gives new keys a small head start.':''}`});vr();
+// memory
+R(['mn','mk','mv','mh','mt'],()=>{const n=+$('mn').value,k=+$('mk').value,v=+$('mv').value,h=+$('mh').value,o=55+($('mt').checked?30:0),t=k+v+o,g=n*t/1000,f=x=>x<10?x.toFixed(1)+' GB':Math.round(x)+' GB';$('mnv').textContent=n;$('mkv').textContent=k;$('mvv').textContent=v;$('mhv').textContent=h+'%';$('mo1').textContent=fmt(t)+' bytes';$('mo2').textContent=f(g);$('mo3').textContent=f(g/h*100);$('mbar').innerHTML=[['Name',k,'#0b6e69'],['Value',v,'#a8370a'],['Overhead',o,'#4a2f20']].map(a=>`<div style="width:${a[1]/t*100}%;background:${a[2]};display:grid;place-items:center;overflow:hidden">${a[1]/t>.16?a[0]:''}</div>`).join('')});
+on('copy',async()=>{try{await navigator.clipboard.writeText($('full').textContent);$('copied').textContent='Copied'}catch{$('full').parentElement.open=true;$('copied').textContent='Copy was blocked. Select the code below.'}});
+}
+</script></body></html>

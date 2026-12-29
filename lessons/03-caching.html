@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Redis caching</title>
+<meta name="claude:search" content="A beginner lesson on caching with Redis: cache-aside, write-through, write-behind, expiry, stampedes, hot keys, missing items, eviction and sizing. Readers step through message diagrams, move sliders for hit rate and memory, and read runnable Python with real output. Orange and white, large diagrams.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a120d);--ink:light-dark(#24150c,#f8ebe1);--mute:light-dark(#6b5548,#c9b1a1);--or:light-dark(#d9480f,#ff8a4c);--field:light-dark(#d9480f,#8f2f09);--soft:light-dark(#fff0e6,#2b1c13);--line:light-dark(#eccfbd,#513525);--teal:light-dark(#0b6e69,#5cc9c1);--tsoft:light-dark(#dff3f1,#12322f);--red:light-dark(#b3142c,#ff8c9b);--rsoft:light-dark(#ffe6e9,#3d161c);--code:#24150c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:64px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.12;margin:0 0 .5em;text-wrap:balance}h1{font-size:clamp(36px,6vw,52px)}h2{font-size:clamp(29px,4.4vw,40px)}h3{font-size:24px;margin-top:1.6em}
+p{margin:0 0 1em}p,li{max-width:70ch}li{margin-bottom:.45em}a{color:var(--or)}
+.band{padding:clamp(40px,6vw,76px) max(5vw,16px)}.in{max-width:1080px;margin:auto}.tint{background:var(--soft)}
+pre,.scroll{overflow-x:auto}pre{background:var(--code);color:#fbeee4;font:14px/1.6 "JetBrains Mono",monospace;padding:18px;border-radius:12px;margin:0 0 1em}code{font:.88em "JetBrains Mono",monospace;overflow-wrap:anywhere}pre code{font:inherit;overflow-wrap:normal}pre i{color:#ffb48a;font-style:normal}
+.out{background:#0c2b29;color:#d8f5f2}
+.note{border-radius:14px;padding:18px 20px;margin:1.3em 0}.note p:last-child{margin:0}.note b:first-child{display:block;font-size:18px;margin-bottom:4px}
+.ana{background:var(--soft)}.tint .ana{background:var(--bg)}.real{background:var(--tsoft)}.warn{background:var(--rsoft)}
+.sim{background:var(--bg);border:2px solid var(--or);border-radius:18px;padding:clamp(16px,3vw,28px);margin:1.6em 0}.sim h3{margin-top:0}
+button,select,input[type=number]{font:600 16px Manrope,sans-serif;min-height:44px;border-radius:10px;border:1.5px solid var(--or);background:var(--bg);color:var(--ink);padding:8px 15px;cursor:pointer}button:hover{background:var(--soft)}button.on,button.go{background:var(--field);color:#fff}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--or)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:.8em 0}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:22px}.big{font:600 clamp(28px,5vw,42px)/1.1 Fraunces,serif;color:var(--or);display:block}
+.say{min-height:3.4em;background:var(--soft);border-radius:10px;padding:12px 14px;margin:.8em 0 0}
+table{border-collapse:collapse;width:100%;font-size:15.5px;margin:0 0 1.2em}th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}th{color:var(--mute)}
+figure{margin:1.6em 0}figure svg{width:100%;min-width:660px;height:auto;display:block}figcaption{color:var(--mute);font-size:15px;margin-top:8px}svg text{font-family:Manrope,sans-serif;fill:var(--ink)}
+nav{background:var(--bg);border-bottom:1px solid var(--line);z-index:5}nav div{display:flex;gap:20px;padding:12px max(5vw,16px);overflow-x:auto}nav a{flex:none;text-decoration:none;color:var(--ink);font-weight:600;font-size:15px}@media(min-width:900px){nav{position:sticky;top:0}}
+details{border-bottom:1px solid var(--line);padding:12px 0}summary{cursor:pointer;font-weight:800;min-height:32px}details p{margin:.6em 0}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0 3px 7.5em}.stack td::before{content:attr(data-l);float:left;width:7em;margin-left:-7.5em;color:var(--mute);font-weight:600}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i++;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<style>header.h{background:var(--field);color:#fff}header.h .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:32px;align-items:center}header.h .by{font-weight:800}.pic{background:#fff4ec;color:#24150c;border-radius:20px;padding:18px}.pic svg{width:100%;height:auto;display:block}.pic svg text{fill:#24150c}.pic p{margin:.6em 0 0;font-size:15.5px}.pic button{background:#fff;color:#24150c;border-color:#d9480f}.pic button:hover{background:#ffd9c2}
+.sq svg{width:100%;height:auto;display:block}.chip{display:inline-block;background:var(--soft);border:1.5px solid var(--or);border-radius:8px;padding:6px 10px;margin:3px;font-weight:600;font-size:15px}.chip.t{background:var(--tsoft);border-color:var(--teal)}.chip.r{background:var(--rsoft);border-color:var(--red)}.grid{display:grid;gap:4px}</style></head><body>
+<header class="h band"><div class="in"><div><h1>Caching without the nasty surprises</h1><p>A cache is a copy kept close by. Reading it is easy. Keeping it correct, fresh and alive on a busy day is the real skill.</p><p>It is Diwali evening at TiffinGo. Thousands of people open the same menus. Let's keep the database standing.</p><p class="by">Shivank Agrawal<br>Future with Shivank</p></div><div class="pic" id="pic"><h3 style="margin-top:0">How much does the database still work?</h3><label for="hr" style="color:#24150c">Answers found in the cache: <strong id="hrv"></strong></label><input type="range" id="hr" min="0" max="99" value="90"><div id="hrs"></div></div></div></header>
+<nav aria-label="Sections"><div><a href="#aside">Cache-aside</a><a href="#writes">Writing</a><a href="#ttl">Expiry</a><a href="#herd">Stampede</a><a href="#version">Versions</a><a href="#hot">Hot keys</a><a href="#no">Missing items</a><a href="#evict">Full cache</a><a href="#practice">Practice</a></div></nav>
+<section class="band" id="aside" style="--figbg:var(--bg)"><div class="in"><h2>Cache-aside: look on the counter first</h2><p>This is the pattern you will use most. The app looks in Redis. If the menu is there, that is a <strong>hit</strong>. If not, that is a <strong>miss</strong>: ask the database, leave a copy in Redis, and answer.</p><div class="note ana"><b>Tea in the office</b><p>You check the flask first. If there is tea, pour it. If it is empty, you make tea, fill the flask, and drink. The next ten people get tea in seconds.</p></div><div class="sim" id="asd"></div><p><code>get_dish</code> does exactly these three steps. The <code>database</code> function waits 50 ms to act like a slow query.</p><pre><code>def get_dish(dish_id):
+    key = f"dish:{dish_id}"
+    saved = r.get(key)                    <i># 1. look on the counter</i>
+    if saved is not None:
+        return json.loads(saved)          <i># hit: done</i>
+    dish = database(dish_id)              <i># 2. miss: go to the store room</i>
+    ttl = 600 + random.randint(0, 60) if dish else 30
+    r.set(key, json.dumps(dish), ex=ttl)  <i># 3. leave a copy for the next person</i>
+    return dish</code></pre><pre><code>def cache_aside():
+    """Same question 100 times"""
+    global db_calls
+    db_calls = 0
+    start = time.perf_counter()
+    get_dish(7)
+    first = (time.perf_counter() - start) * 1000
+    start = time.perf_counter()
+    for _ in range(99):
+        get_dish(7)
+    rest = (time.perf_counter() - start) * 1000 / 99
+    print(f"first request : {first:.1f} ms")
+    print(f"next 99       : {rest:.2f} ms each")
+    print("database calls:", db_calls)</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>first request : 51.8 ms
+next 99       : 0.18 ms each
+database calls: 1</code></pre><p>The first person waits about 50 ms. Everyone after that gets the answer in a fraction of a millisecond, and the database worked once.</p><h3>The number that matters: hit rate</h3><p>If 90 of 100 questions are answered by Redis, the hit rate is 90%. Moving from 90% to 95% sounds small. But the database goes from 10 questions to 5. That is half the work.</p><h3>When the price changes</h3><p>Asha's restaurant changes a price. Now Redis holds an old copy. The usual rule: <strong>change the database first, then delete the copy</strong>. The next reader brings a fresh one.</p><div class="sim" id="inv"></div><ul><li><strong>Why delete and not update the copy?</strong> Two updates can arrive in the wrong order and leave the old price in Redis. A delete cannot be “wrong”, only repeated.</li><li><strong>Why database first?</strong> If you delete first, someone may refill the cache with the old price before you save the new one.</li></ul><div class="note warn"><b>A tiny gap remains</b><p>A slow reader may take the old price from the database, and save it in Redis just after your delete. It is rare. That is why every copy also has a TTL: a mistake heals itself in minutes. For very important values, delete once more a second later, or keep a version number.</p></div><p>Three more things can go wrong: the delete itself fails (retry it, or put it in a queue), you read an old value from a database copy that is behind (wait a moment, or read from the main one), and you forget related keys (the dish page, the shop page and the search page all show that price).</p></div></section><section class="band tint" id="writes" style="--figbg:var(--soft)"><div class="in"><h2>Three other ways to write</h2><p>Cache-aside puts your app in charge. There are other arrangements. The question is always the same: who writes to the database, and when does the user hear “saved”?</p><div class="sim" id="wrt"></div><table class="stack"><thead><tr><th>Pattern</th><th>“Saved” means</th><th>Good for</th><th>Risk</th></tr></thead><tbody><tr><td>Cache-aside</td><td>Database has it</td><td>Most apps</td><td>Old copy for a short time</td></tr><tr><td>Read-through</td><td>(reading only) The cache layer fetches on a miss</td><td>Many services sharing one library</td><td>One more layer to run</td></tr><tr><td>Write-through</td><td>Both have it</td><td>Read again right after writing</td><td>Slower writes; you store things nobody reads</td></tr><tr><td>Write-behind</td><td>Only Redis has it</td><td>Counts and “last seen”, where many writes become one</td><td>A Redis crash loses what was not copied yet</td></tr></tbody></table><div class="note ana"><b>The shopkeeper's notebook</b><p>Write-through: enter each sale in the notebook and in the main ledger before giving change. Write-behind: enter it in the notebook now, and copy to the ledger every evening. Faster, but if the notebook burns at 5 pm, today's sales are gone.</p></div><div class="note warn"><b>Redis does not do this alone</b><p>Redis does not talk to your database by itself. Your code, a library or a background worker does the copying. And never use write-behind for payments.</p></div><p>A common mix: cache-aside for menus, write-behind for view counts (<code>INCR</code> now, save the total each minute), and straight to the database for orders.</p></div></section><section class="band" id="ttl" style="--figbg:var(--bg)"><div class="in"><h2>How long should a copy live?</h2><p>A TTL is a promise: “this copy is at most this old”. So ask the business, not the server: how old may it be?</p><table class="stack"><thead><tr><th>Data</th><th>A sensible start</th><th>Why</th></tr></thead><tbody><tr><td>City list</td><td>1 day</td><td>Almost never changes</td></tr><tr><td>Restaurant menu</td><td>10 minutes</td><td>A small delay is fine</td></tr><tr><td>Stock count</td><td>5 seconds, or don't cache</td><td>Wrong numbers annoy people</td></tr><tr><td>“No such dish”</td><td>30 seconds</td><td>It may be added soon</td></tr></tbody></table><p>Two styles exist. <strong>Fixed</strong>: dies 10 minutes after it was saved, however popular it is. <strong>Sliding</strong>: every read restarts the clock. Sliding is good for login sessions, but dangerous for menus. A popular menu would never refresh!</p><h3>Jitter, again</h3><p>If 5,000 menus were saved at 7:00 with the same 10 minutes, they all die at 7:10. Add a random minute to each one, as <code>get_dish</code> does with <code>random.randint(0, 60)</code>. A spread of 10 to 20% of the TTL is a good start.</p><h3>Refresh a little early</h3><p>Jitter spreads many keys. But what about <strong>one</strong> very popular key? A neat trick is to let each reader roll a dice. The closer the end, the more likely the reader says: “I'll refresh it now, while the old copy still works for everyone.”</p><pre><code>early_by = -rebuild_time * beta * log(random number)
+if now + early_by &gt;= expiry_time:
+    refresh it now</code></pre><p><code>log</code> of a number between 0 and 1 is negative, so <code>early_by</code> is positive. Usually it is small, sometimes large. With thousands of readers, somebody rolls a large one just before the end.</p><div class="sim" id="xf"></div><p>This small simulation in the lab plays 300 lifetimes of a key that gets 100 reads a second and takes 0.2 seconds to rebuild.</p><p><strong>Output from a real run:</strong></p><pre class="out"><code>beta 0: refreshed before expiry 0% of the time, 0.00 s early on average
+beta 1: refreshed before expiry 100% of the time, 0.71 s early on average
+beta 3: refreshed before expiry 100% of the time, 2.80 s early on average</code></pre><p>Beta 0 means “never early”, so it always expires first. Beta 1 is the normal choice.</p></div></section><section class="band tint" id="herd" style="--figbg:var(--soft)"><div class="in"><h2>The stampede: everyone runs to the kitchen</h2><p>The Diwali menu is read 2,000 times a second. Its copy expires. Rebuilding takes 0.2 seconds. In that time 2,000 × 0.2 = 400 people find nothing, and all 400 ask the database the same question.</p><div class="sim" id="stp"></div><h3>Fix 1: only one goes</h3><p>Use <code>SET lock NX</code> so that one person wins. The others wait a moment and look at the counter again.</p><p>At the end you will see <code>unlock(...)</code>. It is a tiny Lua script that removes the lock only if it is still ours. <a href="00-start-here.html#lua">Lesson 0</a> explains such scripts gently.</p><pre><code>def get_with_lock(dish_id):
+    key, lock, token = f"dish:{dish_id}", f"lock:dish:{dish_id}", uuid4().hex
+    for _ in range(100):
+        saved = r.get(key)
+        if saved is not None:
+            return json.loads(saved)
+        if r.set(lock, token, nx=True, ex=10):        <i># only one winner</i>
+            try:
+                saved = r.get(key)                    <i># did someone finish just now?</i>
+                if saved is not None:
+                    return json.loads(saved)
+                dish = database(dish_id)
+                r.set(key, json.dumps(dish), ex=600)
+                return dish
+            finally:
+                unlock(keys=[lock], args=[token])     <i># only if it is still ours</i>
+        time.sleep(0.01)                              <i># others wait, then look again</i>
+    raise TimeoutError("still being prepared, please retry")</code></pre><p>Read it like a story: look for a copy. No copy? Try to win the lock. If you win, look <strong>once more</strong> (maybe someone finished one moment ago), then rebuild. If you lose, wait 10 ms and look again. After about a second, give up politely. Do not run to the database, because that would be the stampede again.</p><p><strong>Output from a real run:</strong></p><pre class="out"><code>no protection : 144 database calls
+one rebuilds  : 1 database calls</code></pre><div class="note warn"><b>The “look once more” line is important</b><p>Without it, the database is sometimes asked twice, and this really showed up when testing the lab. One thread checked, then paused. Meanwhile another finished everything and released the lock. The first one then won the lock and rebuilt again for no reason.</p></div><h3>Fix 2: serve the old one</h3><p>Save two times: “fresh until 7:10” inside the value, and a longer real TTL until 7:20. After 7:10, everybody still gets the old copy at once, while one worker brings a new one. This is called <strong>stale-while-revalidate</strong>. Users never wait. Use it wherever slightly old is fine.</p><h3>Fix 3: join inside each server first</h3><p>If one server has 50 people asking for the same menu, let one ask and share the answer with the other 49. This is called <strong>single-flight</strong>. With 20 servers, 400 questions become at most 20. Together with the Redis lock they become 1.</p><h3>Always have a last guard</h3><p>Limit how many questions may reach the database at the same time. If it starts failing, stop sending for some seconds (a <strong>circuit breaker</strong>). A few people get an error, but the whole app does not go down.</p></div></section><section class="band" id="version" style="--figbg:var(--bg)"><div class="in"><h2>Change one number, forget a thousand pages</h2><p>A shop has 40 cached pages: menu page 1, page 2, search results and more. The owner edits something. Deleting 40 keys, without missing one, is hard. Instead, put a <strong>version number</strong> in every key.</p><div class="sim" id="ver"></div><pre><code>def versions():
+    """Change one number, and every old menu copy is ignored"""
+    r.set("shop:5:version", 1)
+
+    def page_key(page):
+        return f"shop:5:v{r.get('shop:5:version')}:page:{page}"
+
+    for page in range(1, 4):
+        r.set(page_key(page), f"old page {page}", ex=600)
+    print("before:", r.get(page_key(2)))
+    r.incr("shop:5:version")                       <i># owner edits the menu</i>
+    print("after :", r.get(page_key(2)), "-&gt; miss, so it is rebuilt")
+    print("old copies wait for their TTL:", len(r.keys("shop:5:v1:*")))</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>before: old page 2
+after : None -&gt; miss, so it is rebuilt
+old copies wait for their TTL: 3</code></pre><p>The old copies are never read again, and their TTLs remove them quietly. The cost is one more small read for the version, plus some memory until the old ones die.</p><h3>Or shout: “it changed!”</h3><p>Another way is events. When the price changes, the app publishes “dish 7 changed”. Everyone holding a copy removes it. You can send this through Pub/Sub (quick, but may be missed), a stream (reliable), or by listening to the database's own change log, a method called <strong>CDC</strong>. CDC is strong because it also sees changes made by scripts and admins.</p><div class="note ana"><b>Best of both</b><p>Events make it fast. TTL makes it safe. Use events so that most copies update in a second, and keep a TTL in case a message is lost.</p></div></div></section><section class="band tint" id="hot" style="--figbg:var(--soft)"><div class="in"><h2>One menu melts one server</h2><p>Suppose you have ten Redis servers. The celebrity chef's menu lives on only one of them, because a key lives in one place. If everybody wants that menu, one server burns while nine are bored. That is a <strong>hot key</strong>.</p><div class="sim" id="hk"></div><h3>Five ways to cool it</h3><ol><li><strong>Keep a copy inside the app</strong> for one or two seconds. This is the strongest fix. Most reads never leave the server.</li><li><strong>Make several copies:</strong> <code>menu:star:1</code> to <code>menu:star:8</code>, and let each reader pick one at random. Updating must change all eight.</li><li><strong>Read from replicas,</strong> if slightly old is fine.</li><li><strong>Split a hot counter:</strong> add to one of ten small counters and sum them when needed.</li><li><strong>Move it outward</strong> to a CDN or the browser, so the question never reaches you.</li></ol><h3>Redis can tell you when your own copy is old</h3><p>With <strong>client-side caching</strong>, Redis remembers which keys your app has read. When one changes, it sends a message: “forget <code>fees</code>”.</p><p><strong>Output from a real run:</strong></p><pre class="out"><code>tracking : OK
+app reads: 20 and keeps a copy in its own memory
+Redis says: ['invalidate', ['fees']]</code></pre><h3>Cold start: the empty flask on Monday morning</h3><p>After a restart or a wrong <code>FLUSHALL</code>, the cache is empty. Suddenly 100% of the questions reach a database that is used to 5%. Before you open the doors:</p><ul><li><strong>Warm it up:</strong> load the 1,000 most popular items first.</li><li><strong>Open slowly:</strong> send 5% of users, then 20%, then all.</li><li><strong>Limit the database</strong> as we said above.</li><li><strong>Avoid causing it:</strong> don't restart every cache server together, and don't change every key name in one release.</li></ul></div></section><section class="band" id="no" style="--figbg:var(--bg)"><div class="in"><h2>Questions about things that don't exist</h2><p>Someone asks for dish 9999. It is not in Redis, and not in the database. So nothing is saved, and the next request goes to the database again. A bot can ask for a million such numbers.</p><h3>Save the “no”</h3><p>Store “no such dish” for 30 seconds.</p><p><strong>Output from a real run:</strong></p><pre class="out"><code>without saving 'no' : 50 database calls
+saving 'no' for 30s : 1 database call</code></pre><p>It works well when the same missing number is asked again. But a bot that uses a <strong>new</strong> number each time still gets through, and also fills your memory with “no”s.</p><h3>Put a gatekeeper in front</h3><p>A Bloom filter that knows all real dish numbers can stop them. “Never seen it” is always right, so you can answer “not found” at once.</p><figure><div class="scroll"><svg viewBox="0 0 900 210" role="img" aria-label="Three gates. Each one stops most of what is left."><path d="M145 105L200 105" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M210.0 105.0L196.0 112.0L196.0 98.0Z" fill="var(--or)"/><path d="M380 105L440 105" stroke="var(--mute)" stroke-width="3" fill="none" stroke-dasharray='7 6'/><path d="M450.0 105.0L436.0 112.0L436.0 98.0Z" fill="var(--mute)"/><path d="M620 105L685 105" stroke="var(--mute)" stroke-width="3" fill="none" stroke-dasharray='7 6'/><path d="M695.0 105.0L681.0 112.0L681.0 98.0Z" fill="var(--mute)"/><rect x="10" y="70" width="130" height="70" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="75.0" y="111" text-anchor="middle" font-size="16.5" font-weight="700" >Request</text><rect x="215" y="70" width="160" height="70" rx="12" fill="var(--tsoft)" stroke="var(--teal)" stroke-width="2"/><text x="295.0" y="100" text-anchor="middle" font-size="16.5" font-weight="700" >Bloom filter</text><text x="295.0" y="122" text-anchor="middle" font-size="16.5" font-weight="500" >does it exist?</text><rect x="455" y="70" width="160" height="70" rx="12" fill="var(--field)" stroke="var(--field)" stroke-width="2"/><text x="535.0" y="100" text-anchor="middle" font-size="16.5" font-weight="700" style="fill:#fff">Redis</text><text x="535.0" y="122" text-anchor="middle" font-size="16.5" font-weight="500" style="fill:#fff">have a copy?</text><rect x="700" y="70" width="180" height="70" rx="12" fill="var(--soft)" stroke="var(--or)" stroke-width="2"/><text x="790.0" y="100" text-anchor="middle" font-size="16.5" font-weight="700" >Database</text><text x="790.0" y="122" text-anchor="middle" font-size="16.5" font-weight="500" >the truth</text><text x="415" y="94" text-anchor="middle" font-size="14.5" font-weight="600" paint-order="stroke" stroke="var(--figbg)" stroke-width="6">maybe</text><text x="658" y="94" text-anchor="middle" font-size="14.5" font-weight="600" paint-order="stroke" stroke="var(--figbg)" stroke-width="6">miss</text></svg></div><figcaption>Three gates. Each one stops most of what is left.</figcaption></figure><ul><li>Add new dishes to the filter <strong>when you create them</strong>, before anyone can ask. A missing entry would hide a real dish.</li><li>You cannot delete from it. Deleted dishes simply pass as “maybe”, and the database says no. Rebuild the filter now and then, or use a cuckoo filter, which can delete.</li><li>20 million dish numbers at 1% mistakes need about 24 MB.</li><li>If the filter is lost, treat every answer as “maybe” until it is rebuilt.</li></ul></div></section><section class="band tint" id="evict" style="--figbg:var(--soft)"><div class="in"><h2>When the fridge is full</h2><p>We met the eviction policies in the first lesson. Now the practical question: which one for a cache? Start with <code>allkeys-lru</code>. But LRU has a weakness. Watch what happens when a nightly report reads 50,000 rarely used dishes once.</p><p>We first read 1,000 popular dishes 60 times each. Then the report pushes 50,000 rare ones through a small cache.</p><pre><code>def scan_pollution():
+    """LRU or LFU when a report reads 50,000 rare keys?"""
+    old = r.config_get("maxmemory*")
+    for policy in ("allkeys-lru", "allkeys-lfu"):
+        r.flushdb()
+        r.config_set("maxmemory-policy", policy)
+        r.config_set("maxmemory", r.info("memory")["used_memory"] + 6_000_000)
+        value = "x" * 1000
+        pipe = r.pipeline(transaction=False)
+        for i in range(1000):
+            pipe.set(f"popular:{i}", value)
+        pipe.execute()
+        for _ in range(60):                        <i># popular dishes are read a lot</i>
+            for i in range(1000):
+                pipe.get(f"popular:{i}")
+                if i % 100 == 99:
+                    pipe.execute()
+        for i in range(50_000):                    <i># a report touches rare dishes once</i>
+            pipe.set(f"rare:{i}", value)
+            if i % 100 == 99:
+                pipe.execute()
+        alive = r.exists(*[f"popular:{i}" for i in range(1000)])
+        print(f"{policy}: {alive} of 1000 popular dishes survived")
+    r.config_set("maxmemory", old["maxmemory"])
+    r.config_set("maxmemory-policy", old["maxmemory-policy"])</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>allkeys-lru: 0 of 1000 popular dishes survived
+allkeys-lfu: 1000 of 1000 popular dishes survived</code></pre><p>LRU asks “who was used last?” The report was last, so every popular dish was thrown out. LFU asks “who is used often?” and kept all 1,000. If you have reports, bots or exports, test LFU.</p><h3>How Redis remembers so little and still does well</h3><ul><li>For <strong>LRU</strong>, each key has a small clock value. Redis looks at 5 random keys and removes the oldest, keeping a short list of good candidates.</li><li>For <strong>LFU</strong>, each key has a tiny counter from 0 to 255. It does not count every read. The higher it is, the harder it is to grow, so 255 means about a million reads. It also shrinks with time, so last month's star can leave.</li><li><code>maxmemory-samples 10</code> gives choices closer to perfect LRU, for a little more CPU.</li></ul><h3>How big should the cache be?</h3><p>You don't need to store everything. Usually a small share of dishes gets most of the reads. The part that is really used is the <strong>working set</strong>.</p><div class="sim" id="wss"></div><ol><li>Count the different keys read in one hour or one day.</li><li>Multiply by the real bytes per key, measured with a sample.</li><li>Add room for growth, about 25%.</li><li>That is <code>maxmemory</code>. The machine needs more, as we saw in lesson 1.</li></ol><h3>Is it healthy? Watch five numbers</h3><table class="stack"><thead><tr><th>Number</th><th>From</th><th>Worry when</th></tr></thead><tbody><tr><td>Hit rate</td><td><code>keyspace_hits</code> ÷ (<code>hits</code> + <code>misses</code>) in <code>INFO stats</code></td><td>It drops suddenly</td></tr><tr><td>Evictions</td><td><code>evicted_keys</code></td><td>It climbs all day</td></tr><tr><td>Memory</td><td><code>used_memory</code></td><td>Close to the limit</td></tr><tr><td>Slowest 1% of reads</td><td>Your app</td><td>Grows while traffic is flat</td></tr><tr><td>Database questions</td><td>Your database</td><td>Rises when hit rate falls</td></tr></tbody></table></div></section><section class="band" id="practice" style="--figbg:var(--bg)"><div class="in"><h2>Practice</h2><div class="sim"><h3>What would you do?</h3><div id="qz"></div></div><h3>Say it in an interview</h3><details><summary>Explain cache-aside in three sentences.</summary><p>Look in the cache first. On a miss, read the database and save a copy with a TTL. On a change, update the database, then delete the copy.</p></details><details><summary>Why delete the copy rather than update it?</summary><p>Two writers can update the copy in the wrong order and leave old data. Deleting is safe to repeat, and only data that is really read gets loaded again.</p></details><details><summary>What is a stampede and how do you stop it?</summary><p>A popular key expires and many requests rebuild it together. Let one rebuild with a lock, serve the old copy meanwhile, refresh early, and limit database connections.</p></details><details><summary>How is a hot key different from a stampede?</summary><p>A stampede is about time: one key is missing for a moment. A hot key is about place: the key exists, but one server gets all the reads. Fix it with in-app copies or several key copies.</p></details><details><summary>How do you stop requests for items that do not exist?</summary><p>Cache the “not found” for a short time, and put a Bloom filter in front for random IDs. Rate-limit the sender too.</p></details><details><summary>LRU or LFU?</summary><p>LRU to begin with. LFU when one-time scans push out items that are popular every day.</p></details><details><summary>When is a cache a bad idea?</summary><p>When data changes on almost every read, when old data is not acceptable, or when the database is already fast enough. A cache adds a second truth to look after.</p></details><h3>Run the lab</h3><p>The code is in <code>labs/lab3.py</code>.</p><div class="row"><button class="go" id="copy">Copy the full code</button><span id="copied" aria-live="polite"></span></div><details><summary>Show the full code</summary><pre id="full"><code>"""
+Redis course, Lesson 3: Caching
+Shivank Agrawal - Future with Shivank
+
+HOW TO RUN
+  1. Start a practice Redis (this lab deletes everything in it):
+         docker run --rm -p 6399:6379 redis:8.10
+  2. pip install redis
+  3. python lab3.py        -&gt; runs every experiment
+     python lab3.py 3      -&gt; runs only experiment 3
+"""
+import json
+import math
+import random
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
+
+import redis
+
+r = redis.Redis(host="localhost", port=6399, decode_responses=True, max_connections=300)
+db_calls = 0
+
+
+def database(dish_id):
+    """Our slow database: every question takes 50 ms."""
+    global db_calls
+    db_calls += 1
+    time.sleep(0.05)
+    if dish_id &gt; 1000:
+        return None                       <i># no such dish</i>
+    return {"id": dish_id, "name": f"Dish {dish_id}", "price": 100 + dish_id}
+
+
+def get_dish(dish_id):
+    key = f"dish:{dish_id}"
+    saved = r.get(key)                    <i># 1. look on the counter</i>
+    if saved is not None:
+        return json.loads(saved)          <i># hit: done</i>
+    dish = database(dish_id)              <i># 2. miss: go to the store room</i>
+    ttl = 600 + random.randint(0, 60) if dish else 30
+    r.set(key, json.dumps(dish), ex=ttl)  <i># 3. leave a copy for the next person</i>
+    return dish
+
+
+def cache_aside():
+    """Same question 100 times"""
+    global db_calls
+    db_calls = 0
+    start = time.perf_counter()
+    get_dish(7)
+    first = (time.perf_counter() - start) * 1000
+    start = time.perf_counter()
+    for _ in range(99):
+        get_dish(7)
+    rest = (time.perf_counter() - start) * 1000 / 99
+    print(f"first request : {first:.1f} ms")
+    print(f"next 99       : {rest:.2f} ms each")
+    print("database calls:", db_calls)
+
+
+def missing_items():
+    """Asking 50 times for a dish that does not exist"""
+    global db_calls
+    db_calls = 0
+    for _ in range(50):
+        if r.get("dish:9999") is None:
+            database(9999)                <i># forgets the "no" every time</i>
+    print("without saving 'no' :", db_calls, "database calls")
+    db_calls = 0
+    for _ in range(50):
+        get_dish(9999)                    <i># saves null for 30 seconds</i>
+    print("saving 'no' for 30s :", db_calls, "database call")
+
+
+def get_with_lock(dish_id):
+    key, lock, token = f"dish:{dish_id}", f"lock:dish:{dish_id}", uuid4().hex
+    for _ in range(100):
+        saved = r.get(key)
+        if saved is not None:
+            return json.loads(saved)
+        if r.set(lock, token, nx=True, ex=10):        <i># only one winner</i>
+            try:
+                saved = r.get(key)                    <i># did someone finish just now?</i>
+                if saved is not None:
+                    return json.loads(saved)
+                dish = database(dish_id)
+                r.set(key, json.dumps(dish), ex=600)
+                return dish
+            finally:
+                unlock(keys=[lock], args=[token])     <i># only if it is still ours</i>
+        time.sleep(0.01)                              <i># others wait, then look again</i>
+    raise TimeoutError("still being prepared, please retry")
+
+
+unlock = r.register_script("""
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
+end
+return 0""")
+
+
+def stampede():
+    """200 people ask at the moment a popular key expires"""
+    global db_calls
+    for name, reader in (("no protection", get_dish), ("one rebuilds", get_with_lock)):
+        r.delete("dish:7")
+        db_calls = 0
+        with ThreadPoolExecutor(200) as pool:
+            list(pool.map(reader, [7] * 200))
+        print(f"{name:&lt;14}: {db_calls} database calls")
+
+
+def early_refresh():
+    """Refresh a little early, by luck, before the key dies"""
+    ttl, rebuild_seconds, readers = 60, 0.2, 100   <i># 100 reads each second</i>
+    for beta in (0, 1, 3):
+        refreshed_at = []
+        for _ in range(300):                       <i># 300 lifetimes of the key</i>
+            now = 0.0
+            while now &lt; ttl:
+                early_by = -rebuild_seconds * beta * math.log(1 - random.random())
+                if now + early_by &gt;= ttl:
+                    break                          <i># this reader refreshes it</i>
+                now += 1 / readers
+            refreshed_at.append(max(0, ttl - now))
+        safe = sum(left &gt; 0 for left in refreshed_at) / 3
+        average = sum(refreshed_at) / len(refreshed_at)
+        print(f"beta {beta}: refreshed before expiry {safe:.0f}% of the time, "
+              f"{average:.2f} s early on average")
+
+
+def versions():
+    """Change one number, and every old menu copy is ignored"""
+    r.set("shop:5:version", 1)
+
+    def page_key(page):
+        return f"shop:5:v{r.get('shop:5:version')}:page:{page}"
+
+    for page in range(1, 4):
+        r.set(page_key(page), f"old page {page}", ex=600)
+    print("before:", r.get(page_key(2)))
+    r.incr("shop:5:version")                       <i># owner edits the menu</i>
+    print("after :", r.get(page_key(2)), "-&gt; miss, so it is rebuilt")
+    print("old copies wait for their TTL:", len(r.keys("shop:5:v1:*")))
+
+
+def scan_pollution():
+    """LRU or LFU when a report reads 50,000 rare keys?"""
+    old = r.config_get("maxmemory*")
+    for policy in ("allkeys-lru", "allkeys-lfu"):
+        r.flushdb()
+        r.config_set("maxmemory-policy", policy)
+        r.config_set("maxmemory", r.info("memory")["used_memory"] + 6_000_000)
+        value = "x" * 1000
+        pipe = r.pipeline(transaction=False)
+        for i in range(1000):
+            pipe.set(f"popular:{i}", value)
+        pipe.execute()
+        for _ in range(60):                        <i># popular dishes are read a lot</i>
+            for i in range(1000):
+                pipe.get(f"popular:{i}")
+                if i % 100 == 99:
+                    pipe.execute()
+        for i in range(50_000):                    <i># a report touches rare dishes once</i>
+            pipe.set(f"rare:{i}", value)
+            if i % 100 == 99:
+                pipe.execute()
+        alive = r.exists(*[f"popular:{i}" for i in range(1000)])
+        print(f"{policy}: {alive} of 1000 popular dishes survived")
+    r.config_set("maxmemory", old["maxmemory"])
+    r.config_set("maxmemory-policy", old["maxmemory-policy"])
+
+
+def tracking():
+    """Redis tells an app: 'your copy is old'"""
+    app = redis.Redis(host="localhost", port=6399, protocol=3, decode_responses=True)
+    talk = app.connection_pool.get_connection()
+    talk.send_command("CLIENT", "TRACKING", "ON")
+    print("tracking :", talk.read_response())
+    r.set("fees", "20")
+    talk.send_command("GET", "fees")
+    print("app reads:", talk.read_response(), "and keeps a copy in its own memory")
+    messages = []
+    talk._parser.set_invalidation_push_handler(lambda m: messages.append(m))
+    r.set("fees", "25")                            <i># someone else changes it</i>
+    time.sleep(0.05)
+    talk.send_command("PING")
+    talk.read_response()
+    print("Redis says:", messages[0])
+
+
+EXPERIMENTS = [cache_aside, missing_items, stampede, early_refresh,
+               versions, scan_pollution, tracking]
+
+
+if __name__ == "__main__":
+    pick = int(sys.argv[1]) if len(sys.argv) &gt; 1 else None
+    for number, experiment in enumerate(EXPERIMENTS, start=1):
+        if pick in (None, number):
+            print(f"\n=== {number}. {experiment.__doc__.strip().splitlines()[0]}")
+            r.flushdb()
+            experiment()
+</code></pre></details></div></section>
+<footer class="band" style="background:var(--field);color:#fff;padding-block:30px"><div class="in" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px"><span><strong>Shivank Agrawal</strong> · Future with Shivank</span><a href="../index.html" style="color:#fff">All lessons</a></div></footer>
+<script>
+{
+const $=i=>document.getElementById(i),fmt=n=>Math.round(n).toLocaleString('en-IN'),H=(i,h)=>{$(i).innerHTML=h},say=(i,t)=>{$(i).textContent=t};
+const bar=(l,w,t,c)=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:10px"><span>${l}</span><strong>${t}</strong></div><div style="height:20px;background:var(--soft);border-radius:6px;overflow:hidden"><div style="height:100%;width:${Math.min(100,Math.max(.5,w))}%;background:var(--${c||'or'})"></div></div></div>`;
+const big=(l,v)=>`<div>${l}<span class="big">${v}</span></div>`,two=a=>`<div class="two">${a.join('')}</div>`,chips=(a,c='')=>a.map(x=>`<span class="chip ${c}">${x}</span>`).join('');
+const bytes=b=>b<1e3?Math.round(b)+' B':b<1e6?(b/1e3).toFixed(1)+' KB':b<1e9?(b/1e6).toFixed(1)+' MB':b<1e12?(b/1e9).toFixed(1)+' GB':(b/1e12).toFixed(1)+' TB';
+const btns=(box,names,f,start=0)=>{const go=i=>{[...$(box).children].forEach((b,j)=>b.classList.toggle('on',i==j));f(i)};names.forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>go(i);$(box).append(b)});go(start)};
+// sliders -> result
+const calc=(id,title,S,f,note)=>{H(id,`<h3>${title}</h3><div class="two">${S.map(s=>`<div><label for="${id}${s[0]}">${s[1]}: <strong id="${id}${s[0]}v"></strong></label><input type="range" id="${id}${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}" value="${s[5]}"></div>`).join('')}</div><div id="${id}o"></div>${note?`<p style="font-size:15px;margin:.8em 0 0">${note}</p>`:''}`);const run=()=>{const v={};S.forEach(s=>{v[s[0]]=+$(id+s[0]).value;$(id+s[0]+'v').textContent=(s[7]?s[7](v[s[0]]):fmtn(v[s[0]]))+(s[6]||'')});H(id+'o',f(v))};S.forEach(s=>$(id+s[0]).addEventListener('input',run));run()},fmtn=x=>x%1?String(x):x.toLocaleString('en-IN');
+const S=t=>`<p class="say">${t}</p>`;
+// picker
+const choose=(id,title,O)=>{H(id,`<h3>${title}</h3><div class="row" id="${id}b"></div><div id="${id}o"></div>`);btns(id+'b',O.map(o=>o[0]),i=>H(id+'o',O[i][1]))};
+// step-by-step message diagram: tabs = [[name, actors, [[from,to,label,say,kind]...]]...]
+const seq=(id,title,tabs)=>{H(id,`<h3>${title}</h3>${tabs.length>1?`<div class="row" id="${id}t"></div>`:''}<div class="scroll sq" id="${id}g"></div><div class="row"><button class="go" id="${id}n"></button><button id="${id}a">Show all</button></div><p class="say" id="${id}s" aria-live="polite"></p>`);let T=tabs[0],k=0;
+const draw=()=>{const A=T[1],W=760,g=W/A.length,X=i=>g*(i+.5),h=74+T[2].length*46,c={bad:'var(--red)',ok:'var(--teal)'};let o=A.map((a,i)=>`<path d="M${X(i)} 46V${h}" stroke="var(--line)" stroke-width="2"/><rect x="${X(i)-g*.44}" y="4" width="${g*.88}" height="40" rx="9" fill="var(--field)"/><text x="${X(i)}" y="30" text-anchor="middle" style="fill:#fff" font-size="16" font-weight="700">${a}</text>`).join('');T[2].slice(0,k).forEach((s,j)=>{const y=82+j*46,a=X(s[0]),b=X(s[1]),q=c[s[4]]||'var(--or)',now=j==k-1;if(s[0]==s[1])o+=`<rect x="${a-g*.46}" y="${y-22}" width="${g*.92}" height="32" rx="8" fill="${s[4]=='bad'?'var(--rsoft)':s[4]=='ok'?'var(--tsoft)':'var(--soft)'}" stroke="${q}" stroke-width="${now?3:1.5}"/><text x="${a}" y="${y-1}" text-anchor="middle" font-size="14" font-weight="600">${s[2]}</text>`;else{const d=b>a?1:-1;o+=`<path d="M${a} ${y}H${b-d*10}" stroke="${q}" stroke-width="${now?4:2.5}"/><path d="M${b-d*2} ${y}l${-d*13}-7v14z" fill="${q}"/><text x="${(a+b)/2}" y="${y-8}" text-anchor="middle" font-size="14" font-weight="600" paint-order="stroke" stroke="var(--bg)" stroke-width="5">${s[2]}</text>`}});H(id+'g',`<svg viewBox="0 0 ${W} ${h}" style="min-width:660px" role="img" aria-label="${title}">${o}</svg>`);const all=k>=T[2].length;say(id+'s',(all?'':`Step ${k} of ${T[2].length}: `)+T[2][k-1][3]);say(id+'n',all?'Play step by step':'Next step');$(id+'a').disabled=all};
+$(id+'n').onclick=()=>{k=k>=T[2].length?1:k+1;draw()};$(id+'a').onclick=()=>{k=T[2].length;draw()};if(tabs.length>1)btns(id+'t',tabs.map(t=>t[0]),i=>{T=tabs[i];k=T[2].length;draw()});else{k=T[2].length;draw()}};
+// quiz: first option is correct; options are shown in alphabetical order
+const quiz=(id,Q)=>{H(id,`<p id="${id}n"></p><p id="${id}q" style="font-size:20px;font-weight:600"></p><div id="${id}o" style="display:grid;gap:10px"></div><p class="say" id="${id}s" aria-live="polite"></p><button id="${id}x">Next</button>`);let i=0,sc=0,done;const show=()=>{const x=Q[i];done=0;say(id+'q',x[0]);say(id+'s','Choose an answer.');say(id+'n',`Question ${i+1} of ${Q.length}`);H(id+'o','');x[1].map((t,j)=>[t,j]).sort((a,b)=>a[0]<b[0]?-1:1).forEach(([t,j])=>{const b=document.createElement('button');b.textContent=t;b.style.textAlign='left';b.onclick=()=>{if(!done&&!j)sc++;done=1;say(id+'s',(j?'Not quite. ':'Correct. ')+x[2]+(i==Q.length-1?` You got ${sc} of ${Q.length}.`:''))};$(id+'o').append(b)});say(id+'x',i==Q.length-1?'Start again':'Next')};$(id+'x').onclick=()=>{i=(i+1)%Q.length;if(!i)sc=0;show()};show()};
+const copyBtn=()=>{const c=$('copy');if(c)c.onclick=async()=>{try{await navigator.clipboard.writeText($('full').textContent);say('copied','Copied')}catch{$('full').parentElement.open=true;say('copied','Copy was blocked. Select the code below.')}}};copyBtn();
+
+{const d=()=>{const h=+$('hr').value,m=100-h;say('hrv',h+'%');H('hrs',`<svg viewBox="0 0 440 210" role="img" aria-label="Requests split between Redis and the database"><rect width="440" height="210" rx="14" fill="#ffd9c2"/>${Array.from({length:100},(_,i)=>{const r=i<h,k=r?i:i-h,c=10;return `<circle cx="${(r?24:250)+k%c*17+(r?0:4)}" cy="${62+Math.floor(k/c)*14}" r="5.5" fill="${r?'#d9480f':'#0b6e69'}"/>`}).join('')}<text x="24" y="36" font-size="17" font-weight="800">Redis: ${h}</text><text x="250" y="36" font-size="17" font-weight="800">Database: ${m}</text></svg><p>Of 100 people, ${m} still reach the database. ${m<=1?'It is almost asleep.':`At ${Math.min(99,h+Math.ceil(m/2))}% it would be only ${Math.max(1,Math.floor(m/2))}.`}</p>`)};$('hr').oninput=d;d()}
+seq('asd','Two people open the Diwali menu',[['Miss, then hit',['Asha','App','Redis','Database'],[[0,1,'open menu','Asha is the first one today.'],[1,2,'GET menu:7','The app looks on the counter first.'],[2,1,'(nil)','Nothing there. This is a miss.'],[1,3,'SELECT …','So it asks the database. This is the slow part.'],[3,1,'the menu','About 50 ms later the menu arrives.'],[1,2,'SET menu:7 EX 637','The app leaves a copy, with a TTL.'],[1,0,'here you go','Asha gets her menu.'],[0,1,'open again','A second later, someone opens the same menu.'],[1,2,'GET menu:7','Look on the counter.'],[2,1,'the menu','It is there: a hit. The database did nothing.','ok']]],['Redis is down',['Asha','App','Redis','Database'],[[0,1,'open menu','Same start.'],[1,2,'GET menu:7','But Redis does not answer.'],[2,1,'no reply (50 ms)','Set a short time limit, so the user does not wait long.','bad'],[1,3,'SELECT …','Fall back to the database, but limit how many may do this together.'],[3,1,'the menu','Slower, but it works.'],[1,0,'here you go','The app survives without its cache.','ok']]]]);
+seq('inv','The price changes from 100 to 120',[['Database, then delete',['Owner app','Redis','Database','Reader'],[[0,2,'price = 120','First save the truth.'],[0,1,'DEL dish:7','Then remove the old copy.'],[3,1,'GET dish:7','A reader comes.'],[1,3,'(nil)','Miss.'],[3,2,'SELECT','So it asks the database.'],[2,3,'120','The new price.'],[3,1,'SET 120','The cache is correct.','ok']]],['Delete first (wrong)',['Owner app','Redis','Database','Reader'],[[0,1,'DEL dish:7','The owner app removes the copy too early.'],[3,1,'GET dish:7','A reader comes in between.'],[3,2,'SELECT','Miss, so it asks the database.'],[2,3,'100','The database still has the old price.'],[3,1,'SET 100','The old price goes back into the cache.','bad'],[0,2,'price = 120','Now the owner app saves the new price.'],[1,1,'100 until TTL','Everyone sees the old price until the copy expires.','bad']]],['Two updates cross',['App A','App B','Redis','Database'],[[0,3,'price = 110','A saves 110.'],[1,3,'price = 120','B saves 120. The truth is now 120.'],[1,2,'SET 120','B updates the copy.'],[0,2,'SET 110','A was slow and updates the copy last.','bad'],[2,2,'110 is wrong','This is why we delete and don’t update.','bad']]]]);
+seq('wrt','Who writes, and when is it “saved”?',[['Write-through',['User','App','Redis','Database'],[[0,1,'new address','Asha saves a new address.'],[1,2,'write','Into the cache layer.'],[2,3,'write','And straight on to the database (your library does this).'],[3,2,'ok','The database confirms.'],[2,1,'ok','Both have it.'],[1,0,'saved!','Only now does she hear “saved”. Slower, but both agree.','ok']]],['Write-behind',['User','App','Redis','Database'],[[0,1,'view +1','Someone looks at a dish.'],[1,2,'INCR','Only Redis is updated.'],[1,0,'done!','Instant answer.','ok'],[0,1,'999 more views','Many more people look.'],[1,2,'INCR × 999','All in memory.'],[2,3,'total: +1000','Once a minute, a worker saves one total. 1,000 writes became 1.','ok'],[2,2,'crash = lost','If Redis crashes before that, this minute is lost.','bad']]],['Read-through',['User','App','Cache layer','Database'],[[0,1,'open menu','The app has only one place to ask.'],[1,2,'give me menu 7','It asks the cache layer.'],[2,3,'SELECT','On a miss, the layer itself asks the database.'],[3,2,'the menu','And keeps a copy.'],[2,1,'the menu','The app never knew there was a miss.','ok']]]]);
+{H('xf','<h3>Who rolls the lucky dice?</h3><div id="xfv"></div><div class="row"><button class="go" id="xfb">Play one minute</button></div><p class="say" id="xfs"></p>');const d=()=>{let t=0,b=null;const D=[];while(t<60){const e=-.2*Math.log(1-Math.random());D.push([t,e]);if(t+e>=60){b=t;break}t+=.01}const L=D.filter(x=>x[0]>57),X=x=>30+(x-57)/3*680;let g='<path d="M30 130H710" stroke="var(--line)" stroke-width="3"/>';L.forEach(p=>g+=`<rect x="${X(p[0])}" y="${130-p[1]*70}" width="1.6" height="${p[1]*70}" fill="var(--or)"/>`);g+=`<path d="M710 20V140" stroke="var(--red)" stroke-width="4"/><text x="702" y="34" text-anchor="end" font-size="15" font-weight="700">expiry, 60 s</text><text x="30" y="158" font-size="14">57 s</text>`;if(b!==null)g+=`<circle cx="${X(Math.max(57,b))}" cy="130" r="9" fill="var(--teal)"/>`;H('xfv',`<div class="scroll"><svg viewBox="0 0 740 170" style="width:100%;min-width:560px" role="img" aria-label="Dice rolls in the last three seconds">${g}</svg></div>`);say('xfs',b===null?'Nobody was lucky this time. That is very rare.':`Each line is one reader’s dice roll in the last 3 seconds. At ${b.toFixed(2)} s someone rolled long enough to reach the end and refreshed the menu, ${(60-b).toFixed(2)} s early. No one waited.`)};$('xfb').onclick=d;d()}
+calc('stp','How big is the stampede?',[['r','Reads per second',10,10000,10,2000],['t','Time to rebuild',10,2000,10,200,' ms'],['s','App servers',1,100,1,20]],v=>{const n=Math.max(1,v.r*v.t/1000),f=Math.min(n,v.s);return bar('No protection',100,fmt(n)+' database questions','red')+bar('One per server (single-flight)',f/n*100,fmt(f))+bar('One in total (Redis lock)',1/n*100,'1','teal')+S(`${fmt(v.r)} reads × ${v.t/1000} s = ${fmt(n)} people arrive while the menu is being rebuilt.`)});
+{H('ver','<h3>The owner edits the menu</h3><div class="row"><button class="go" id="veb">Edit the menu (INCR version)</button><button id="ver2">A reader opens page 2</button></div><div id="veo"></div><p class="say" id="ves"></p>');let v=1,K=['v1:page:1','v1:page:2','v1:page:3'];const d=t=>{H('veo',`<p>shop:5:version<span class="big">${v}</span></p>`+K.map(k=>`<span class="chip ${k.startsWith('v'+v+':')?'t':'r'}">${k}</span>`).join(''));say('ves',t)};$('veb').onclick=()=>{v++;d('One number changed. All red copies are now ignored. Nobody had to find and delete them.')};$('ver2').onclick=()=>{const k=`v${v}:page:2`;if(K.includes(k))d(`Hit: ${k}.`);else{K.push(k);if(K.length>9)K.shift();d(`Miss: ${k} did not exist. It was rebuilt from the database and saved.`)}};d('Green copies are in use.')}
+calc('hk','Celebrity menu on ten servers',[['r','Reads per second for this one menu',10000,1000000,10000,300000],['c','Copies of the key',1,10,1,1],['l','Reads answered inside the app',0,99,1,0,'%']],v=>{const left=v.r*(1-v.l/100),each=left/v.c;let o='<div style="display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;align-items:end;height:150px;margin-top:10px">';for(let i=0;i<10;i++){const x=i<v.c?each:0;o+=`<div style="height:${Math.min(100,Math.max(3,x/3000))}%;border-radius:6px 6px 0 0;background:var(--${x>100000?'red':x?'teal':'line'})"></div>`}return o+'</div>'+S(`The busiest server gets ${fmt(each)} reads a second. ${each>100000?'That is too much for one Redis (about 100,000 is a safe guess).':'That is fine.'}`)},'Assumes each copy lands on a different server.');
+calc('wss','Keep only what is really used',[['n','Dishes in the database',1,50,1,20,' million'],['p','Really read each day',1,100,1,10,'%'],['b','Bytes per dish, all included',200,5000,100,1000]],v=>{const all=v.n*1e6*v.b,w=all*v.p/100;return bar('Everything',100,bytes(all),'red')+bar('Working set',v.p,bytes(w),'teal')+two([big('With 25% room',bytes(w*1.25))])+S(`${v.n} million × ${v.p}% × ${fmt(v.b)} bytes = ${bytes(w)}. Set maxmemory near ${bytes(w*1.25)}.`)});
+quiz('qz',[['You change a dish price. What is the usual order?',['Save to the database, then delete the copy','Delete the copy, then save to the database','Only update the copy'],'Database first, or a reader may bring the old price back.'],['A popular menu expires and 400 people rebuild it. Best first fix?',['Let one rebuild with a lock','Buy a bigger database','Remove the TTL'],'One goes to the kitchen, others wait or get the old copy.'],['A bot asks for a new random dish number every time. What helps most?',['A Bloom filter','A longer TTL','Saving “not found” for each number'],'Each number is new, so a saved “no” is never reused.'],['One key gets 500,000 reads a second. Nine of ten servers are idle. What helps most?',['Keep a copy inside the app for a second or two','Add ten more Redis servers','Use noeviction'],'More servers don’t help: the key still lives on one.'],['View counts may lose one minute in a crash. Which pattern?',['Write-behind','Write-through','No cache at all'],'Many quick writes become one, and small loss is accepted.'],['Which TTL style can keep a popular menu old forever?',['Sliding','Fixed','Fixed with jitter'],'Each read restarts the clock, so it never expires.'],['A nightly report ruins the cache. What do you try?',['allkeys-lfu','noeviction','A shorter TTL on popular items'],'LFU protects what is used often.']]);
+
+}
+</script></body></html>

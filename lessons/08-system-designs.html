@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Complete Redis designs</title>
+<meta name="claude:search" content="Seven complete system designs with Redis for beginners and interviews: rate limiter, leaderboard, news feed, chat, rider matching, flash sale and short links. Each has needs, sums, a large diagram, step-by-step flows, failure plans and simulators, with runnable Python and real output. Orange and white.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a120d);--ink:light-dark(#24150c,#f8ebe1);--mute:light-dark(#6b5548,#c9b1a1);--or:light-dark(#d9480f,#ff8a4c);--field:light-dark(#d9480f,#8f2f09);--soft:light-dark(#fff0e6,#2b1c13);--line:light-dark(#eccfbd,#513525);--teal:light-dark(#0b6e69,#5cc9c1);--tsoft:light-dark(#dff3f1,#12322f);--red:light-dark(#b3142c,#ff8c9b);--rsoft:light-dark(#ffe6e9,#3d161c);--code:#24150c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:64px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.12;margin:0 0 .5em;text-wrap:balance}h1{font-size:clamp(36px,6vw,52px)}h2{font-size:clamp(29px,4.4vw,40px)}h3{font-size:24px;margin-top:1.6em}
+p{margin:0 0 1em}p,li{max-width:70ch}li{margin-bottom:.45em}a{color:var(--or)}
+.band{padding:clamp(40px,6vw,76px) max(5vw,16px)}.in{max-width:1080px;margin:auto}.tint{background:var(--soft)}
+pre,.scroll{overflow-x:auto}pre{background:var(--code);color:#fbeee4;font:14px/1.6 "JetBrains Mono",monospace;padding:18px;border-radius:12px;margin:0 0 1em}code{font:.88em "JetBrains Mono",monospace;overflow-wrap:anywhere}pre code{font:inherit;overflow-wrap:normal}pre i{color:#ffb48a;font-style:normal}
+.out{background:#0c2b29;color:#d8f5f2}
+.note{border-radius:14px;padding:18px 20px;margin:1.3em 0}.note p:last-child{margin:0}.note b:first-child{display:block;font-size:18px;margin-bottom:4px}
+.ana{background:var(--soft)}.tint .ana{background:var(--bg)}.real{background:var(--tsoft)}.warn{background:var(--rsoft)}
+.sim{background:var(--bg);border:2px solid var(--or);border-radius:18px;padding:clamp(16px,3vw,28px);margin:1.6em 0}.sim h3{margin-top:0}
+button,select,input[type=number]{font:600 16px Manrope,sans-serif;min-height:44px;border-radius:10px;border:1.5px solid var(--or);background:var(--bg);color:var(--ink);padding:8px 15px;cursor:pointer}button:hover{background:var(--soft)}button.on,button.go{background:var(--field);color:#fff}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--or)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:.8em 0}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:22px}.big{font:600 clamp(28px,5vw,42px)/1.1 Fraunces,serif;color:var(--or);display:block}
+.say{min-height:3.4em;background:var(--soft);border-radius:10px;padding:12px 14px;margin:.8em 0 0}
+table{border-collapse:collapse;width:100%;font-size:15.5px;margin:0 0 1.2em}th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}th{color:var(--mute)}
+figure{margin:1.6em 0}figure svg{width:100%;min-width:660px;height:auto;display:block}figcaption{color:var(--mute);font-size:15px;margin-top:8px}svg text{font-family:Manrope,sans-serif;fill:var(--ink)}
+nav{background:var(--bg);border-bottom:1px solid var(--line);z-index:5}nav div{display:flex;gap:20px;padding:12px max(5vw,16px);overflow-x:auto}nav a{flex:none;text-decoration:none;color:var(--ink);font-weight:600;font-size:15px}@media(min-width:900px){nav{position:sticky;top:0}}
+details{border-bottom:1px solid var(--line);padding:12px 0}summary{cursor:pointer;font-weight:800;min-height:32px}details p{margin:.6em 0}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0 3px 7.5em}.stack td::before{content:attr(data-l);float:left;width:7em;margin-left:-7.5em;color:var(--mute);font-weight:600}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i++;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<style>header.h{background:var(--field);color:#fff}header.h .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:32px;align-items:center}header.h .by{font-weight:800}.pic{background:#fff4ec;color:#24150c;border-radius:20px;padding:18px}.pic svg{width:100%;height:auto;display:block}.pic svg text{fill:#24150c}.pic p{margin:.6em 0 0;font-size:15.5px}.pic button{background:#fff;color:#24150c;border-color:#d9480f}.pic button:hover{background:#ffd9c2}
+.sq svg{width:100%;height:auto;display:block}.chip{display:inline-block;background:var(--soft);border:1.5px solid var(--or);border-radius:8px;padding:6px 10px;margin:3px;font-weight:600;font-size:15px}.chip.t{background:var(--tsoft);border-color:var(--teal)}.chip.r{background:var(--rsoft);border-color:var(--red)}.grid{display:grid;gap:4px}</style></head><body>
+<header class="h band"><div class="in"><div><h1>Seven real systems, from sums to crashes</h1><p>You know the shelves and the traps. Now we put them together, the way you would in an interview or at work.</p><p>Every design follows the same five steps. Learn the steps, and the eighth system will feel familiar.</p><p class="by">Shivank Agrawal<br>Future with Shivank</p></div><div class="pic" id="pic"><h3 style="margin-top:0">The five steps</h3><div id="fs" class="row"></div><div id="fso"></div></div></div></header>
+<nav aria-label="Sections"><div><a href="#limiter">Rate limiter</a><a href="#league">Leaderboard</a><a href="#feed">News feed</a><a href="#chat">Chat</a><a href="#match">Rider matching</a><a href="#sale">Flash sale</a><a href="#link">Short links</a><a href="#practice">Practice</a></div></nav>
+<section class="band" id="limiter" style="--figbg:var(--bg)"><div class="in"><h2>Design 1: a rate limiter for a public API</h2><h3>1. What do we need?</h3><p>TiffinGo opens an API for partners. Rule: 100 requests a minute for each partner key. It must be quick (under 5 ms), work across 50 servers, and never bring the API down by itself.</p><h3>2. Do the sums</h3><p>Say 40,000 requests a second and 2 rules for each. That is 80,000 checks a second, close to what one Redis can do. So plan two or three servers. Memory: 5 million partners × 2 small counters × about 100 bytes = 1 GB.</p><h3>3. Draw it</h3><figure><div class="scroll"><svg viewBox="0 0 900 290" role="img" aria-label="The gate stands in front of the services. Rules are kept in each gateway&#x27;s memory and refreshed now and then."><path d="M135 135L195 135" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M205.0 135.0L191.0 142.0L191.0 128.0Z" fill="var(--or)"/><path d="M385 111L465 89" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M475.0 86.8L463.3 97.2L459.7 83.6Z" fill="var(--or)"/><path d="M385 164L465 190" stroke="var(--teal)" stroke-width="3" fill="none"/><path d="M475.0 192.9L459.5 195.2L463.8 181.9Z" fill="var(--teal)"/><path d="M675 60L725 60" stroke="var(--mute)" stroke-width="3" fill="none" stroke-dasharray='7 6'/><path d="M735.0 60.0L721.0 67.0L721.0 53.0Z" fill="var(--mute)"/><rect x="10" y="100" width="120" height="70" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="70.0" y="141" text-anchor="middle" font-size="16.5" font-weight="700" >Partner</text><rect x="210" y="100" width="170" height="70" rx="12" fill="var(--field)" stroke="var(--field)" stroke-width="2"/><text x="295.0" y="130" text-anchor="middle" font-size="16.5" font-weight="700" style="fill:#fff">API gateway</text><text x="295.0" y="152" text-anchor="middle" font-size="16.5" font-weight="500" style="fill:#fff">the gate</text><rect x="480" y="20" width="190" height="80" rx="12" fill="var(--soft)" stroke="var(--or)" stroke-width="2"/><text x="575.0" y="54" text-anchor="middle" font-size="16.5" font-weight="700" >Redis</text><text x="575.0" y="78" text-anchor="middle" font-size="16.5" font-weight="500" >counters + script</text><rect x="480" y="190" width="190" height="70" rx="12" fill="var(--tsoft)" stroke="var(--teal)" stroke-width="2"/><text x="575.0" y="231" text-anchor="middle" font-size="16.5" font-weight="700" >Services</text><rect x="740" y="20" width="150" height="80" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="815.0" y="54" text-anchor="middle" font-size="16.5" font-weight="700" >Rules</text><text x="815.0" y="78" text-anchor="middle" font-size="16.5" font-weight="500" >100 a minute</text><text x="430" y="84" text-anchor="middle" font-size="14.5" font-weight="600" paint-order="stroke" stroke="var(--figbg)" stroke-width="6">allowed?</text><text x="430" y="163" text-anchor="middle" font-size="14.5" font-weight="600" paint-order="stroke" stroke="var(--figbg)" stroke-width="6">yes</text></svg></div><figcaption>The gate stands in front of the services. Rules are kept in each gateway's memory and refreshed now and then.</figcaption></figure><h3>4. The important choices</h3><ul><li><strong>Method:</strong> the sliding counter. It needs two small counters and has no hole at the edge. For partners who may send short bursts, a token bucket.</li><li><strong>One script</strong> reads, decides and writes, so 50 servers cannot all let number 100 through.</li><li><strong>Key:</strong> <code>{partner7}:api:29900000</code>. The braces keep both minute counters on one server.</li><li><strong>Several rules?</strong> Check all of them first, then count. Otherwise a refused request still uses up another limit.</li><li><strong>Refused:</strong> answer 429 with <code>Retry-After</code>.</li></ul><h3>5. What if it breaks?</h3><p>If Redis is slow, wait at most 10 ms, then let the request pass with a small local limit. For login and OTP, refuse instead. Try new rules first in <strong>watch only</strong> mode: count, but don't block. Many limits turn out to be too strict.</p><h3>Two cities, one limit</h3><p>Partners may reach Mumbai or Delhi. Asking one far-away Redis for each request costs 30 ms or more. Three options:</p><table class="stack"><thead><tr><th>Option</th><th>Exact?</th><th>Fast?</th></tr></thead><tbody><tr><td>Each city has its own limit of 50</td><td>No, unfair if all traffic is in one city</td><td>Yes</td></tr><tr><td>One shared counter</td><td>Yes</td><td>No, a long trip every time</td></tr><tr><td>Each city borrows 100 tokens at a time</td><td>Nearly</td><td>Yes, only a few long trips</td></tr></tbody></table><pre><code>def two_regions():
+    """One limit, two data centres"""
+    limit, share = 1000, 100
+    r.set("global:left", limit)
+    regions = {"mumbai": 0, "delhi": 0}
+    allowed = trips = 0
+    for i in range(1500):
+        region = "mumbai" if i % 3 else "delhi"
+        if regions[region] == 0:                      <i># local tokens finished: ask for more</i>
+            trips += 1
+            left = r.decrby("global:left", share)
+            regions[region] = share if left &gt;= 0 else -1
+        if regions[region] &gt; 0:
+            regions[region] -= 1
+            allowed += 1
+    print("asked 1500, allowed", allowed, "| trips to the shared counter:", trips, "instead of 1500")</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>asked 1500, allowed 1000 | trips to the shared counter: 12 instead of 1500</code></pre><p>With borrowing, 12 trips replaced 1,500.</p></div></section><section class="band tint" id="league" style="--figbg:var(--soft)"><div class="in"><h2>Design 2: a game leaderboard</h2><h3>1. Needs and 2. sums</h3><p>A weekly league: 20 million players, 5,000 score updates a second, and everyone wants to see the top 100, their own place and their friends. A sorted set needs about 75 bytes for each player: 20 million × 75 = 1.5 GB. Both numbers fit on one server. No need to split!</p><h3>3. Draw it</h3><figure><div class="scroll"><svg viewBox="0 0 900 270" role="img" aria-label="The database keeps the truth. Redis keeps the order."><path d="M155 130L215 130" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M225.0 130.0L211.0 137.0L211.0 123.0Z" fill="var(--or)"/><path d="M385 130L445 130" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M455.0 130.0L441.0 137.0L441.0 123.0Z" fill="var(--or)"/><path d="M605 109L675 89" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M685.0 86.8L673.4 97.3L669.6 83.8Z" fill="var(--or)"/><path d="M605 152L675 173" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M685.0 176.2L669.6 178.9L673.6 165.5Z" fill="var(--or)"/><rect x="10" y="95" width="140" height="70" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="80.0" y="136" text-anchor="middle" font-size="16.5" font-weight="700" >Game server</text><rect x="230" y="95" width="150" height="70" rx="12" fill="var(--soft)" stroke="var(--or)" stroke-width="2"/><text x="305.0" y="124" text-anchor="middle" font-size="16.5" font-weight="700" >Stream</text><text x="305.0" y="148" text-anchor="middle" font-size="16.5" font-weight="500" >score events</text><rect x="460" y="95" width="140" height="70" rx="12" fill="var(--tsoft)" stroke="var(--teal)" stroke-width="2"/><text x="530.0" y="124" text-anchor="middle" font-size="16.5" font-weight="700" >Worker</text><text x="530.0" y="148" text-anchor="middle" font-size="16.5" font-weight="500" >checks cheating</text><rect x="690" y="20" width="200" height="75" rx="12" fill="var(--field)" stroke="var(--field)" stroke-width="2"/><text x="790.0" y="52" text-anchor="middle" font-size="16.5" font-weight="700" style="fill:#fff">Redis</text><text x="790.0" y="75" text-anchor="middle" font-size="16.5" font-weight="500" style="fill:#fff">league:2026-W52</text><rect x="690" y="170" width="200" height="75" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="790.0" y="202" text-anchor="middle" font-size="16.5" font-weight="700" >Database</text><text x="790.0" y="225" text-anchor="middle" font-size="16.5" font-weight="500" >every score</text></svg></div><figcaption>The database keeps the truth. Redis keeps the order.</figcaption></figure><h3>4. The important choices</h3><ul><li><strong>Same event twice?</strong> The worker marks each event ID as seen, and adds points only once, in one script.</li><li><strong>Best score or total?</strong> Best: <code>ZADD … GT</code>. Total: <code>ZINCRBY</code>.</li><li><strong>Ties:</strong> time inside the score, as in the lesson on live features.</li><li><strong>New week:</strong> a new key. No reset is needed. The old key gets a TTL of two weeks, and the final list is copied to the database.</li><li><strong>Top 100 is read all the time:</strong> keep it in each app for one second. Nobody sees the difference.</li><li><strong>Friends:</strong> <code>ZMSCORE</code> for 200 friends, then sort in the app.</li></ul><h3>End of the week, step by step</h3><ol><li>At 00:00 new events go to the new key. Decide by the time <strong>in the event</strong>, not by when it arrived.</li><li>Wait a few minutes for late events.</li><li>Copy the final order to the database, in pieces of 1,000.</li><li>Give prizes with a “pay once” key for each player.</li><li>Let the old key expire.</li></ol><h3>5. What if it breaks?</h3><p>Redis lost everything? Read the week's scores from the database and <code>ZADD</code> them again. At 100,000 a second, 20 million takes a few minutes. Meanwhile show the last saved top 100.</p><h3>If it grows ten times</h3><p>Split by league: gold, silver, bronze, or groups of 100 players. Many games do this on purpose. It is easier for the server, and being 7th of 100 is more fun than being 8,214,332nd.</p></div></section><section class="band" id="feed" style="--figbg:var(--bg)"><div class="in"><h2>Design 3: a food lovers' feed</h2><h3>1. Needs and 2. sums</h3><p>50 million daily users, each opens the app 8 times: 400 million reads a day, about 4,600 a second on average, and perhaps 5 times more at dinner. Posts: 10 million a day, about 115 a second. With 200 followers on average, pushing means 115 × 200 = 23,000 feed writes a second. People read about 40 times more often than they post. So prepare feeds in advance.</p><h3>3. Draw it</h3><figure><div class="scroll"><svg viewBox="0 0 900 330" role="img" aria-label="Writing (top) and reading (bottom) are separate paths."><path d="M145 62L185 62" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M195.0 62.5L181.0 69.5L181.0 55.5Z" fill="var(--or)"/><path d="M355 62L405 62" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M415.0 62.5L401.0 69.5L401.0 55.5Z" fill="var(--or)"/><path d="M565 62L615 62" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M625.0 62.5L611.0 69.5L611.0 55.5Z" fill="var(--or)"/><path d="M721 100L691 133" stroke="var(--teal)" stroke-width="3" fill="none"/><path d="M684.2 140.0L688.5 124.9L698.8 134.4Z" fill="var(--teal)"/><path d="M145 278L185 278" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M195.0 277.5L181.0 284.5L181.0 270.5Z" fill="var(--or)"/><path d="M355 256L500 218" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M509.4 215.0L497.7 225.4L494.0 211.8Z" fill="var(--or)"/><path d="M355 278L405 278" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M415.0 277.5L401.0 284.5L401.0 270.5Z" fill="var(--or)"/><path d="M615 278L695 278" stroke="var(--mute)" stroke-width="3" fill="none" stroke-dasharray='7 6'/><path d="M705.0 277.5L691.0 284.5L691.0 270.5Z" fill="var(--mute)"/><rect x="10" y="30" width="130" height="65" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="75.0" y="68" text-anchor="middle" font-size="16.5" font-weight="700" >Author</text><rect x="200" y="30" width="150" height="65" rx="12" fill="var(--soft)" stroke="var(--or)" stroke-width="2"/><text x="275.0" y="68" text-anchor="middle" font-size="16.5" font-weight="700" >Post service</text><rect x="420" y="30" width="140" height="65" rx="12" fill="var(--soft)" stroke="var(--or)" stroke-width="2"/><text x="490.0" y="68" text-anchor="middle" font-size="16.5" font-weight="700" >Stream</text><rect x="630" y="30" width="250" height="65" rx="12" fill="var(--tsoft)" stroke="var(--teal)" stroke-width="2"/><text x="755.0" y="57" text-anchor="middle" font-size="16.5" font-weight="700" >Push workers</text><text x="755.0" y="80" text-anchor="middle" font-size="16.5" font-weight="500" >add ID to each feed</text><rect x="420" y="145" width="460" height="65" rx="12" fill="var(--field)" stroke="var(--field)" stroke-width="2"/><text x="650.0" y="184" text-anchor="middle" font-size="16.5" font-weight="700" style="fill:#fff">Redis feeds: 500 IDs per user</text><rect x="10" y="245" width="130" height="65" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="75.0" y="284" text-anchor="middle" font-size="16.5" font-weight="700" >Reader</text><rect x="200" y="245" width="150" height="65" rx="12" fill="var(--soft)" stroke="var(--or)" stroke-width="2"/><text x="275.0" y="284" text-anchor="middle" font-size="16.5" font-weight="700" >Feed service</text><rect x="420" y="245" width="190" height="65" rx="12" fill="var(--tsoft)" stroke="var(--teal)" stroke-width="2"/><text x="515.0" y="284" text-anchor="middle" font-size="16.5" font-weight="700" >Post + profile cache</text><rect x="710" y="245" width="170" height="65" rx="12" fill="var(--rsoft)" stroke="var(--red)" stroke-width="2"/><text x="795.0" y="272" text-anchor="middle" font-size="16.5" font-weight="700" >Star posts</text><text x="795.0" y="295" text-anchor="middle" font-size="16.5" font-weight="500" >pulled</text><text x="660" y="266" text-anchor="middle" font-size="14.5" font-weight="600" paint-order="stroke" stroke="var(--figbg)" stroke-width="6">join</text></svg></div><figcaption>Writing (top) and reading (bottom) are separate paths.</figcaption></figure><h3>4. The important choices</h3><ul><li><strong>Push for most authors, pull for stars.</strong> The line may be around 100,000 followers. Test it.</li><li><strong>Feeds hold IDs.</strong> Texts, names and like counts come from their own caches with one <code>MGET</code> or pipeline.</li><li><strong>Only active users</strong> get pushed feeds. That alone can save more than half the memory.</li><li><strong>Next page</strong> asks for “older than this ID”.</li><li><strong>Ranking:</strong> take 300 candidates from the feed, let a model score them, show the best 20.</li><li><strong>Likes</strong> go to <code>INCR</code> and are saved to the database once a minute.</li></ul><h3>5. What if it breaks?</h3><ul><li>A push worker dies: the stream gives its entries to another. Adding the same ID twice to a sorted set changes nothing.</li><li>Feeds are lost: rebuild one when its user opens the app. Limit how many are rebuilt together.</li><li>Workers fall behind: new posts appear late. Watch the lag, and push to active people first.</li></ul></div></section><section class="band tint" id="chat" style="--figbg:var(--soft)"><div class="in"><h2>Design 4: a chat app</h2><h3>1. Needs and 2. sums</h3><p>20 million people online at the same time, 2 billion messages a day: about 23,000 a second. If one server holds 100,000 open connections, we need at least 200 of them. So two friends are almost never on the same server. How does a message find its way?</p><h3>3. Follow one message</h3><div class="sim" id="ct"></div><p>The golden rule: <strong>save first, then deliver.</strong> The database has the message before anyone sees a tick.</p><h3>4. The important choices</h3><ul><li><strong>Who is where?</strong> <code>online:ravi = server-3</code> with a 60-second TTL. The phone sends a sign of life every 25 seconds, and the server renews the key. If the phone dies, the key disappears by itself.</li><li><strong>Reaching the right server:</strong> each server listens to its own channel, and you look up where Ravi is. Or each user has a channel. In a cluster, use <code>SPUBLISH</code>.</li><li><strong>Order:</strong> each room has a counter. <code>INCR room:number</code> gives 1, 2, 3… Don't trust phone clocks.</li><li><strong>Repeat:</strong> the phone gives each message an ID. If it sends again, <code>SET … NX</code> says “already have it”.</li><li><strong>Offline:</strong> the phone returns and says “my last was 41”. Send everything after 41. Also send a push notification.</li><li><strong>Typing…:</strong> Pub/Sub only, no saving, at most one signal every 3 seconds.</li><li><strong>Big groups:</strong> don't copy the message for 5,000 members. Save it once in the room, and tell members “there is something new”.</li></ul><pre><code>def chat():
+    """Online, offline, and in the right order"""
+    def send(room, sender, text, message_id):
+        if not r.set(f"sent:{message_id}", 1, nx=True, ex=86400):
+            return "duplicate ignored"
+        number = r.incr(f"{{{room}}}:number")                    <i># one order for everyone</i>
+        r.xadd(f"{{{room}}}:log", {"n": number, "from": sender, "text": text}, maxlen=10_000)
+        for person in r.smembers(f"{{{room}}}:people"):
+            if person != sender:
+                if r.exists(f"online:{person}"):
+                    r.publish(f"to:{person}", f"{room}:{number}")
+                else:
+                    r.rpush(f"push:{person}", number)
+        return f"message {number} saved"
+
+    r.sadd("{family}:people", "asha", "ravi", "zoya")
+    r.set("online:ravi", "server-3", ex=60)
+    print(send("family", "asha", "Dinner at 8?", "m1"))
+    print(send("family", "asha", "Dinner at 8?", "m1"), "(phone retried)")
+    print(send("family", "asha", "Bring dessert", "m2"))
+    print("zoya is offline, phone alerts waiting:", r.llen("push:zoya"))
+    print("zoya opens the app:", [d["n"] + ". " + d["text"] for _, d in r.xrange("{family}:log")])</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>message 1 saved
+duplicate ignored (phone retried)
+message 2 saved
+zoya is offline, phone alerts waiting: 2
+zoya opens the app: ['1. Dinner at 8?', '2. Bring dessert']</code></pre><p>The retry was ignored, and Zoya got both messages in order when she came back.</p><h3>Ticks</h3><p>One tick: saved. Two ticks: reached the phone. Blue: read. For each person keep one number, “read up to 41”, and not a mark on every message.</p><h3>5. What if it breaks?</h3><ul><li>A connection server dies: 100,000 phones reconnect at once. Tell phones to wait a random time first, or the next server falls too.</li><li>Redis is down: messages are still saved in the database. Phones ask for new ones every few seconds until live delivery is back.</li><li>Asking “who is online?” for 500 friends every second is costly. Update only the people visible on the screen.</li></ul></div></section><section class="band" id="match" style="--figbg:var(--bg)"><div class="in"><h2>Design 5: find a rider</h2><h3>1. Needs and 2. sums</h3><p>100,000 riders online, a new location every 5 seconds: 20,000 writes a second. 200 orders a second at dinner, each with one or two searches. Find a rider within 3 seconds, and never give one rider to two orders.</p><h3>3. Draw it</h3><figure><div class="scroll"><svg viewBox="0 0 900 290" role="img" aria-label="Locations flow in all the time. Each order searches, holds and asks."><path d="M165 62L225 62" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M235.0 62.5L221.0 69.5L221.0 55.5Z" fill="var(--or)"/><path d="M415 62L505 61" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M515.0 61.2L501.0 68.3L501.0 54.3Z" fill="var(--or)"/><path d="M165 222L225 222" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M235.0 222.5L221.0 229.5L221.0 215.5Z" fill="var(--or)"/><path d="M412 185L587 109" stroke="var(--teal)" stroke-width="3" fill="none"/><path d="M596.2 105.0L586.1 117.0L580.5 104.1Z" fill="var(--teal)"/><path d="M415 222L505 222" stroke="var(--teal)" stroke-width="3" fill="none"/><path d="M515.0 222.5L501.0 229.5L501.0 215.5Z" fill="var(--teal)"/><path d="M685 222L715 222" stroke="var(--mute)" stroke-width="3" fill="none" stroke-dasharray='7 6'/><path d="M725.0 222.5L711.0 229.5L711.0 215.5Z" fill="var(--mute)"/><rect x="10" y="30" width="150" height="65" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="85.0" y="68" text-anchor="middle" font-size="16.5" font-weight="700" >Rider phones</text><rect x="240" y="30" width="170" height="65" rx="12" fill="var(--soft)" stroke="var(--or)" stroke-width="2"/><text x="325.0" y="68" text-anchor="middle" font-size="16.5" font-weight="700" >Location service</text><rect x="520" y="20" width="360" height="80" rx="12" fill="var(--field)" stroke="var(--field)" stroke-width="2"/><text x="700.0" y="54" text-anchor="middle" font-size="16.5" font-weight="700" style="fill:#fff">Redis, one per city</text><text x="700.0" y="78" text-anchor="middle" font-size="16.5" font-weight="500" style="fill:#fff">riders:pune + last seen + offers</text><rect x="10" y="190" width="150" height="65" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="85.0" y="228" text-anchor="middle" font-size="16.5" font-weight="700" >New order</text><rect x="240" y="190" width="170" height="65" rx="12" fill="var(--tsoft)" stroke="var(--teal)" stroke-width="2"/><text x="325.0" y="228" text-anchor="middle" font-size="16.5" font-weight="700" >Matching service</text><rect x="520" y="190" width="160" height="65" rx="12" fill="var(--soft)" stroke="var(--or)" stroke-width="2"/><text x="600.0" y="217" text-anchor="middle" font-size="16.5" font-weight="700" >Travel times</text><text x="600.0" y="240" text-anchor="middle" font-size="16.5" font-weight="500" >maps</text><rect x="730" y="190" width="150" height="65" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="805.0" y="217" text-anchor="middle" font-size="16.5" font-weight="700" >Database</text><text x="805.0" y="240" text-anchor="middle" font-size="16.5" font-weight="500" >the trip</text><text x="504" y="128" text-anchor="middle" font-size="14.5" font-weight="600" paint-order="stroke" stroke="var(--figbg)" stroke-width="6">nearest, hold</text></svg></div><figcaption>Locations flow in all the time. Each order searches, holds and asks.</figcaption></figure><h3>4. The important choices</h3><ol><li>Search 2 km for 10 riders. Too few? Try 4 km, then 6.</li><li>Remove those not seen for 30 seconds, and those already busy.</li><li>Ask the map service for real travel times. The closest one may be across a river.</li><li><strong>Hold</strong> the best one: <code>SET offer:ravi order78 NX EX 15</code>. If it fails, someone else was faster. Take the next.</li><li>Ravi has 15 seconds to accept. If he does not, the key disappears and we ask the next rider.</li><li>When he accepts, the <strong>database</strong> confirms: change the rider from “free” to “busy” only if still free.</li></ol><pre><code>def match_rider():
+    """Two orders want the same rider"""
+    for name, lon, lat in (("ravi", 77.6210, 12.9410), ("meena", 77.6260, 12.9450)):
+        r.geoadd("riders", (lon, lat, name))
+
+    def assign(order):
+        for rider in r.geosearch("riders", longitude=77.62, latitude=12.94, radius=3,
+                                 unit="km", sort="ASC", count=5):
+            if r.set(f"offer:{rider}", order, nx=True, ex=15):   <i># 15 s to accept</i>
+                return f"{order} -&gt; offered to {rider}"
+        return f"{order} -&gt; search wider"
+
+    with ThreadPoolExecutor(3) as pool:
+        for line in sorted(pool.map(assign, ["order77", "order78", "order79"])):
+            print(line)</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>order77 -&gt; search wider
+order78 -&gt; offered to meena
+order79 -&gt; offered to ravi</code></pre><p>Three orders, two riders. Nobody got the same rider twice, and the third order searches wider. Which order is unlucky changes with each run.</p><div class="sim" id="mt"></div><h3>5. What if it breaks?</h3><p>Redis lost the map? In 5 seconds all phones have sent a new location, and it is full again. Trips that have already started are in the database. If a rider refuses often, don't punish him in the code of the search. Handle that as a separate, visible rule.</p><div class="note warn"><b>Fair and private</b><p>Always choosing the nearest rider can leave some with no work. Add waiting time to the choice. And delete location history when you no longer need it.</p></div></div></section><section class="band tint" id="sale" style="--figbg:var(--soft)"><div class="in"><h2>Design 6: 100 phones at ₹1</h2><h3>1. Needs and 2. sums</h3><p>100 phones and 500,000 people at 12:00:00. Never sell number 101. If everyone taps in the first 10 seconds, that is 50,000 requests a second for <strong>one</strong> number. A database row that is locked for each sale may manage a few hundred to a few thousand a second.</p><h3>3. Four walls, each one smaller</h3><div class="sim" id="fu"></div><h3>4. The important choices</h3><ul><li><strong>The check and the minus are one step,</strong> in a script. Reading 1, and then writing 0, sells the last phone twice.</li><li><strong>Reserve, then pay.</strong> A tap gives you the phone for 5 minutes. Not paid? It goes back.</li><li><strong>One per person:</strong> the same script checks it.</li><li><strong>Give back exactly once:</strong> the reservation is removed and the stock goes up in the same script. A second run finds nothing.</li><li><strong>Pay:</strong> only if the reservation is still alive (<code>ZREM</code> returned 1) may the order be written. Otherwise refund.</li><li><strong>The database has the last word:</strong> <code>UPDATE … SET left = left - 1 WHERE left &gt; 0</code>. If Redis lost something in a takeover, this still stops number 101.</li></ul><p>The first script reserves, the second one gives back what was not paid.</p><pre><code>RESERVE = """
+local left = tonumber(redis.call('GET', KEYS[1]) or 0)
+local mine = tonumber(redis.call('HGET', KEYS[2], ARGV[1]) or 0)
+if mine &gt;= tonumber(ARGV[3]) then return 'LIMIT' end
+if left &lt; 1 then return 'SOLD OUT' end
+redis.call('DECR', KEYS[1])
+redis.call('HINCRBY', KEYS[2], ARGV[1], 1)
+redis.call('ZADD', KEYS[3], ARGV[4], ARGV[2] .. '|' .. ARGV[1])
+return 'RESERVED'
+"""</code></pre><pre><code>GIVE_BACK = """
+local late = redis.call('ZRANGE', KEYS[3], '-inf', ARGV[1], 'BYSCORE', 'LIMIT', 0, 100)
+for _, item in ipairs(late) do
+  redis.call('ZREM', KEYS[3], item)
+  redis.call('INCR', KEYS[1])
+  redis.call('HINCRBY', KEYS[2], string.match(item, '|(.*)'), -1)
+end
+return #late
+"""</code></pre><pre><code>def flash_sale():
+    """100 phones, 2,000 people, at the same moment"""
+    keys = ["{phone}:left", "{phone}:bought", "{phone}:deadline"]
+    r.set("{phone}:left", 100)
+    reserve, give_back = r.register_script(RESERVE), r.register_script(GIVE_BACK)
+
+    def tap(i):
+        return reserve(keys=keys, args=[f"user{i}", f"order{i}", 1, 1000 + 300])
+
+    with ThreadPoolExecutor(100) as pool:
+        answers = list(pool.map(tap, range(2000)))
+    print("reserved:", answers.count("RESERVED"), "| sold out:", answers.count("SOLD OUT"),
+          "| left:", r.get("{phone}:left"))
+    winners = [i for i, a in enumerate(answers) if a == "RESERVED"]
+    print("a winner taps again:", tap(winners[0]))
+    paid = winners[:80]
+    <i># zrem returns 1 only if the reservation is still alive. Then we may write the order.</i>
+    orders = sum(r.zrem("{phone}:deadline", f"order{i}|user{i}") for i in paid)
+    print("orders written:", orders)
+    print("80 paid, 20 did not. After 5 minutes given back:", give_back(keys=keys, args=[1301]))
+    print("left:", r.get("{phone}:left"), "| run it again:", give_back(keys=keys, args=[1301]))</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>reserved: 100 | sold out: 1900 | left: 0
+a winner taps again: LIMIT
+orders written: 80
+80 paid, 20 did not. After 5 minutes given back: 20
+left: 20 | run it again: 0</code></pre><p>2,000 taps, exactly 100 reservations. 20 people did not pay, and exactly 20 phones returned.</p><h3>5. What if it breaks?</h3><ul><li>Redis is down: stop the sale and say so. Selling blindly is worse.</li><li>One counter is too hot: split it into ten counters of 10 phones. Harder at the end, when some are empty.</li><li>After sold out: keep “sold out” in each server for a few seconds, so that most taps never reach Redis.</li><li>Bots: login required, limits for each account, and a waiting room that lets people in at a steady pace.</li><li>Each hour, compare: stock at start = sold + reserved + left. If not, raise an alarm.</li></ul></div></section><section class="band" id="link" style="--figbg:var(--bg)"><div class="in"><h2>Design 7: a link shortener</h2><h3>1. Needs and 2. sums</h3><p><code>tfn.go/15FTGh</code> leads to a long address. 10 million new links a day is about 116 a second. Clicks: 100 times more, 11,600 a second on average. In five years: 10 million × 365 × 5 = 18 billion links. At 500 bytes each, 9 TB. That belongs on disk, with the popular ones in Redis.</p><h3>How long must the code be?</h3><div class="sim" id="b62"></div><h3>Where does the code come from?</h3><table class="stack"><thead><tr><th>Way</th><th>Good</th><th>Not so good</th></tr></thead><tbody><tr><td>Count up and write the number in base 62</td><td>Never the same twice</td><td>People can guess the next one</td></tr><tr><td>Random letters</td><td>Hard to guess</td><td>Sometimes taken, so check and try again</td></tr><tr><td>Hash of the address</td><td>Same address, same code</td><td>Clashes when cut short</td></tr></tbody></table><p>A good mix: take the next number, and shuffle it with a secret, reversible formula. No repeats, hard to guess. To avoid asking Redis for each link, a server can take 1,000 numbers at once with <code>INCRBY</code>.</p><pre><code>def short_links():
+    """Turn a number into a short code"""
+    letters = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+    def code(n):
+        text = ""
+        while n:
+            n, rest = divmod(n, 62)
+            text = letters[rest] + text
+        return text or "0"
+
+    r.set("link:next", 1_000_000_000)
+    for url in ("https://tiffingo.example/diwali", "https://tiffingo.example/menu/7"):
+        short = code(r.incr("link:next"))
+        r.set(f"link:{short}", url, ex=86400)
+        print(short, "-&gt;", r.get(f"link:{short}"))
+    print("6 letters give", f"{62 ** 6:,}", "codes; 7 letters give", f"{62 ** 7:,}")</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>15FTGh -&gt; https://tiffingo.example/diwali
+15FTGi -&gt; https://tiffingo.example/menu/7
+6 letters give 56,800,235,584 codes; 7 letters give 3,521,614,606,208</code></pre><h3>3. The path of a click</h3><figure><div class="scroll"><svg viewBox="0 0 900 210" role="img" aria-label="A Bloom filter stops random codes. Redis answers the popular ones."><path d="M125 105L165 105" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M175.0 105.0L161.0 112.0L161.0 98.0Z" fill="var(--or)"/><path d="M335 105L385 105" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M395.0 105.0L381.0 112.0L381.0 98.0Z" fill="var(--or)"/><path d="M565 105L625 105" stroke="var(--mute)" stroke-width="3" fill="none" stroke-dasharray='7 6'/><path d="M635.0 105.0L621.0 112.0L621.0 98.0Z" fill="var(--mute)"/><path d="M480 65L480 65" stroke="var(--mute)" stroke-width="3" fill="none" stroke-dasharray='7 6'/><path d="M480.0 55.0L487.0 69.0L473.0 69.0Z" fill="var(--mute)"/><rect x="10" y="70" width="110" height="70" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="65.0" y="111" text-anchor="middle" font-size="16.5" font-weight="700" >Click</text><rect x="180" y="70" width="150" height="70" rx="12" fill="var(--tsoft)" stroke="var(--teal)" stroke-width="2"/><text x="255.0" y="111" text-anchor="middle" font-size="16.5" font-weight="700" >Bloom filter</text><rect x="400" y="70" width="160" height="70" rx="12" fill="var(--field)" stroke="var(--field)" stroke-width="2"/><text x="480.0" y="100" text-anchor="middle" font-size="16.5" font-weight="700" style="fill:#fff">Redis</text><text x="480.0" y="122" text-anchor="middle" font-size="16.5" font-weight="500" style="fill:#fff">link:15FTGh</text><rect x="640" y="70" width="120" height="70" rx="12" fill="var(--soft)" stroke="var(--or)" stroke-width="2"/><text x="700.0" y="111" text-anchor="middle" font-size="16.5" font-weight="700" >Database</text><rect x="400" y="5" width="160" height="45" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="480.0" y="34" text-anchor="middle" font-size="16.5" font-weight="700" >count: stream</text><text x="365" y="94" text-anchor="middle" font-size="14.5" font-weight="600" paint-order="stroke" stroke="var(--figbg)" stroke-width="6">maybe</text><text x="600" y="94" text-anchor="middle" font-size="14.5" font-weight="600" paint-order="stroke" stroke="var(--figbg)" stroke-width="6">miss</text></svg></div><figcaption>A Bloom filter stops random codes. Redis answers the popular ones.</figcaption></figure><h3>4. The important choices</h3><ul><li><strong>301 or 302?</strong> 301 means “forever”, so the browser remembers it and never asks again. That is quick, but you can't count clicks or change the link. 302 asks each time. Most shorteners that show statistics use 302 or 307.</li><li><strong>Counting clicks:</strong> don't make the visitor wait. Add an event to a stream and count later. Use a HyperLogLog for different visitors.</li><li><strong>Missing codes:</strong> save “not found” for a minute.</li><li><strong>A viral link</strong> is a hot key: keep it in each app server for a few seconds.</li><li><strong>Safety:</strong> check new addresses against lists of dangerous sites, and be able to switch a link off: delete it from Redis and mark it in the database.</li></ul><h3>5. What if it breaks?</h3><p>Redis is down: read from the database with a limit. The counter key is lost: this is the dangerous one, because old codes could be given again. Before starting, set it higher than the largest code in the database. A unique rule on the code catches the rest.</p></div></section><section class="band tint" id="practice" style="--figbg:var(--soft)"><div class="in"><h2>Practice</h2><div class="sim"><h3>Design review</h3><div id="qz"></div></div><h3>A plan for a 45-minute interview</h3><table class="stack"><thead><tr><th>Minutes</th><th>Do this</th></tr></thead><tbody><tr><td>0–5</td><td>Ask what matters: how many users, how exact, how fast, what may be lost</td></tr><tr><td>5–10</td><td>Do the sums aloud: requests a second, memory</td></tr><tr><td>10–20</td><td>Draw the main path. Name each Redis type and why</td></tr><tr><td>20–35</td><td>Go deep on the hardest part: the race, the hot key or the big fan-out</td></tr><tr><td>35–42</td><td>Break it: Redis dies, a worker dies, a message comes twice</td></tr><tr><td>42–45</td><td>Say what you would watch and what you would improve next</td></tr></tbody></table><details><summary>Why not one shared counter for all regions?</summary><p>Each check would travel far. Let each region borrow tokens in batches. It is nearly exact and quick.</p></details><details><summary>How do you stop selling more than you have?</summary><p>An atomic check-and-subtract in Redis to handle the rush, and a conditional update in the database as the final guard.</p></details><details><summary>How does a chat message reach a user on another server?</summary><p>Save it, look up the user's server in Redis, publish to that server's channel. If offline, the phone catches up by message number later.</p></details><details><summary>How do you avoid giving one rider to two orders?</summary><p>A short hold with SET NX EX for each rider, and a conditional update in the database when the rider accepts.</p></details><details><summary>What if the leaderboard is lost?</summary><p>Scores are in the database. Load them again, and show the last saved top list meanwhile.</p></details><h3>Run the lab</h3><p>The code is in <code>labs/lab8.py</code>.</p><div class="row"><button class="go" id="copy">Copy the full code</button><span id="copied" aria-live="polite"></span></div><details><summary>Show the full code</summary><pre id="full"><code>"""
+Redis course, Lesson 8: Complete designs
+Shivank Agrawal - Future with Shivank
+
+HOW TO RUN
+  1. Start a practice Redis (this lab deletes everything in it):
+         docker run --rm -p 6399:6379 redis:8.10
+  2. pip install redis
+  3. python lab8.py        -&gt; runs every experiment
+     python lab8.py 3      -&gt; runs only experiment 3
+"""
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import redis
+
+r = redis.Redis(host="localhost", port=6399, decode_responses=True, max_connections=300)
+
+RESERVE = """
+local left = tonumber(redis.call('GET', KEYS[1]) or 0)
+local mine = tonumber(redis.call('HGET', KEYS[2], ARGV[1]) or 0)
+if mine &gt;= tonumber(ARGV[3]) then return 'LIMIT' end
+if left &lt; 1 then return 'SOLD OUT' end
+redis.call('DECR', KEYS[1])
+redis.call('HINCRBY', KEYS[2], ARGV[1], 1)
+redis.call('ZADD', KEYS[3], ARGV[4], ARGV[2] .. '|' .. ARGV[1])
+return 'RESERVED'
+"""
+
+
+GIVE_BACK = """
+local late = redis.call('ZRANGE', KEYS[3], '-inf', ARGV[1], 'BYSCORE', 'LIMIT', 0, 100)
+for _, item in ipairs(late) do
+  redis.call('ZREM', KEYS[3], item)
+  redis.call('INCR', KEYS[1])
+  redis.call('HINCRBY', KEYS[2], string.match(item, '|(.*)'), -1)
+end
+return #late
+"""
+
+
+def flash_sale():
+    """100 phones, 2,000 people, at the same moment"""
+    keys = ["{phone}:left", "{phone}:bought", "{phone}:deadline"]
+    r.set("{phone}:left", 100)
+    reserve, give_back = r.register_script(RESERVE), r.register_script(GIVE_BACK)
+
+    def tap(i):
+        return reserve(keys=keys, args=[f"user{i}", f"order{i}", 1, 1000 + 300])
+
+    with ThreadPoolExecutor(100) as pool:
+        answers = list(pool.map(tap, range(2000)))
+    print("reserved:", answers.count("RESERVED"), "| sold out:", answers.count("SOLD OUT"),
+          "| left:", r.get("{phone}:left"))
+    winners = [i for i, a in enumerate(answers) if a == "RESERVED"]
+    print("a winner taps again:", tap(winners[0]))
+    paid = winners[:80]
+    <i># zrem returns 1 only if the reservation is still alive. Then we may write the order.</i>
+    orders = sum(r.zrem("{phone}:deadline", f"order{i}|user{i}") for i in paid)
+    print("orders written:", orders)
+    print("80 paid, 20 did not. After 5 minutes given back:", give_back(keys=keys, args=[1301]))
+    print("left:", r.get("{phone}:left"), "| run it again:", give_back(keys=keys, args=[1301]))
+
+
+def short_links():
+    """Turn a number into a short code"""
+    letters = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+    def code(n):
+        text = ""
+        while n:
+            n, rest = divmod(n, 62)
+            text = letters[rest] + text
+        return text or "0"
+
+    r.set("link:next", 1_000_000_000)
+    for url in ("https://tiffingo.example/diwali", "https://tiffingo.example/menu/7"):
+        short = code(r.incr("link:next"))
+        r.set(f"link:{short}", url, ex=86400)
+        print(short, "-&gt;", r.get(f"link:{short}"))
+    print("6 letters give", f"{62 ** 6:,}", "codes; 7 letters give", f"{62 ** 7:,}")
+
+
+def match_rider():
+    """Two orders want the same rider"""
+    for name, lon, lat in (("ravi", 77.6210, 12.9410), ("meena", 77.6260, 12.9450)):
+        r.geoadd("riders", (lon, lat, name))
+
+    def assign(order):
+        for rider in r.geosearch("riders", longitude=77.62, latitude=12.94, radius=3,
+                                 unit="km", sort="ASC", count=5):
+            if r.set(f"offer:{rider}", order, nx=True, ex=15):   <i># 15 s to accept</i>
+                return f"{order} -&gt; offered to {rider}"
+        return f"{order} -&gt; search wider"
+
+    with ThreadPoolExecutor(3) as pool:
+        for line in sorted(pool.map(assign, ["order77", "order78", "order79"])):
+            print(line)
+
+
+def chat():
+    """Online, offline, and in the right order"""
+    def send(room, sender, text, message_id):
+        if not r.set(f"sent:{message_id}", 1, nx=True, ex=86400):
+            return "duplicate ignored"
+        number = r.incr(f"{{{room}}}:number")                    <i># one order for everyone</i>
+        r.xadd(f"{{{room}}}:log", {"n": number, "from": sender, "text": text}, maxlen=10_000)
+        for person in r.smembers(f"{{{room}}}:people"):
+            if person != sender:
+                if r.exists(f"online:{person}"):
+                    r.publish(f"to:{person}", f"{room}:{number}")
+                else:
+                    r.rpush(f"push:{person}", number)
+        return f"message {number} saved"
+
+    r.sadd("{family}:people", "asha", "ravi", "zoya")
+    r.set("online:ravi", "server-3", ex=60)
+    print(send("family", "asha", "Dinner at 8?", "m1"))
+    print(send("family", "asha", "Dinner at 8?", "m1"), "(phone retried)")
+    print(send("family", "asha", "Bring dessert", "m2"))
+    print("zoya is offline, phone alerts waiting:", r.llen("push:zoya"))
+    print("zoya opens the app:", [d["n"] + ". " + d["text"] for _, d in r.xrange("{family}:log")])
+
+
+def two_regions():
+    """One limit, two data centres"""
+    limit, share = 1000, 100
+    r.set("global:left", limit)
+    regions = {"mumbai": 0, "delhi": 0}
+    allowed = trips = 0
+    for i in range(1500):
+        region = "mumbai" if i % 3 else "delhi"
+        if regions[region] == 0:                      <i># local tokens finished: ask for more</i>
+            trips += 1
+            left = r.decrby("global:left", share)
+            regions[region] = share if left &gt;= 0 else -1
+        if regions[region] &gt; 0:
+            regions[region] -= 1
+            allowed += 1
+    print("asked 1500, allowed", allowed, "| trips to the shared counter:", trips, "instead of 1500")
+
+
+EXPERIMENTS = [flash_sale, short_links, match_rider, chat, two_regions]
+
+
+if __name__ == "__main__":
+    pick = int(sys.argv[1]) if len(sys.argv) &gt; 1 else None
+    for number, experiment in enumerate(EXPERIMENTS, start=1):
+        if pick in (None, number):
+            print(f"\n=== {number}. {experiment.__doc__.strip().splitlines()[0]}")
+            r.flushdb()
+            experiment()
+</code></pre></details></div></section>
+<footer class="band" style="background:var(--field);color:#fff;padding-block:30px"><div class="in" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px"><span><strong>Shivank Agrawal</strong> · Future with Shivank</span><a href="../index.html" style="color:#fff">All lessons</a></div></footer>
+<script>
+{
+const $=i=>document.getElementById(i),fmt=n=>Math.round(n).toLocaleString('en-IN'),H=(i,h)=>{$(i).innerHTML=h},say=(i,t)=>{$(i).textContent=t};
+const bar=(l,w,t,c)=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:10px"><span>${l}</span><strong>${t}</strong></div><div style="height:20px;background:var(--soft);border-radius:6px;overflow:hidden"><div style="height:100%;width:${Math.min(100,Math.max(.5,w))}%;background:var(--${c||'or'})"></div></div></div>`;
+const big=(l,v)=>`<div>${l}<span class="big">${v}</span></div>`,two=a=>`<div class="two">${a.join('')}</div>`,chips=(a,c='')=>a.map(x=>`<span class="chip ${c}">${x}</span>`).join('');
+const bytes=b=>b<1e3?Math.round(b)+' B':b<1e6?(b/1e3).toFixed(1)+' KB':b<1e9?(b/1e6).toFixed(1)+' MB':b<1e12?(b/1e9).toFixed(1)+' GB':(b/1e12).toFixed(1)+' TB';
+const btns=(box,names,f,start=0)=>{const go=i=>{[...$(box).children].forEach((b,j)=>b.classList.toggle('on',i==j));f(i)};names.forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>go(i);$(box).append(b)});go(start)};
+// sliders -> result
+const calc=(id,title,S,f,note)=>{H(id,`<h3>${title}</h3><div class="two">${S.map(s=>`<div><label for="${id}${s[0]}">${s[1]}: <strong id="${id}${s[0]}v"></strong></label><input type="range" id="${id}${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}" value="${s[5]}"></div>`).join('')}</div><div id="${id}o"></div>${note?`<p style="font-size:15px;margin:.8em 0 0">${note}</p>`:''}`);const run=()=>{const v={};S.forEach(s=>{v[s[0]]=+$(id+s[0]).value;$(id+s[0]+'v').textContent=(s[7]?s[7](v[s[0]]):fmtn(v[s[0]]))+(s[6]||'')});H(id+'o',f(v))};S.forEach(s=>$(id+s[0]).addEventListener('input',run));run()},fmtn=x=>x%1?String(x):x.toLocaleString('en-IN');
+const S=t=>`<p class="say">${t}</p>`;
+// picker
+const choose=(id,title,O)=>{H(id,`<h3>${title}</h3><div class="row" id="${id}b"></div><div id="${id}o"></div>`);btns(id+'b',O.map(o=>o[0]),i=>H(id+'o',O[i][1]))};
+// step-by-step message diagram: tabs = [[name, actors, [[from,to,label,say,kind]...]]...]
+const seq=(id,title,tabs)=>{H(id,`<h3>${title}</h3>${tabs.length>1?`<div class="row" id="${id}t"></div>`:''}<div class="scroll sq" id="${id}g"></div><div class="row"><button class="go" id="${id}n"></button><button id="${id}a">Show all</button></div><p class="say" id="${id}s" aria-live="polite"></p>`);let T=tabs[0],k=0;
+const draw=()=>{const A=T[1],W=760,g=W/A.length,X=i=>g*(i+.5),h=74+T[2].length*46,c={bad:'var(--red)',ok:'var(--teal)'};let o=A.map((a,i)=>`<path d="M${X(i)} 46V${h}" stroke="var(--line)" stroke-width="2"/><rect x="${X(i)-g*.44}" y="4" width="${g*.88}" height="40" rx="9" fill="var(--field)"/><text x="${X(i)}" y="30" text-anchor="middle" style="fill:#fff" font-size="16" font-weight="700">${a}</text>`).join('');T[2].slice(0,k).forEach((s,j)=>{const y=82+j*46,a=X(s[0]),b=X(s[1]),q=c[s[4]]||'var(--or)',now=j==k-1;if(s[0]==s[1])o+=`<rect x="${a-g*.46}" y="${y-22}" width="${g*.92}" height="32" rx="8" fill="${s[4]=='bad'?'var(--rsoft)':s[4]=='ok'?'var(--tsoft)':'var(--soft)'}" stroke="${q}" stroke-width="${now?3:1.5}"/><text x="${a}" y="${y-1}" text-anchor="middle" font-size="14" font-weight="600">${s[2]}</text>`;else{const d=b>a?1:-1;o+=`<path d="M${a} ${y}H${b-d*10}" stroke="${q}" stroke-width="${now?4:2.5}"/><path d="M${b-d*2} ${y}l${-d*13}-7v14z" fill="${q}"/><text x="${(a+b)/2}" y="${y-8}" text-anchor="middle" font-size="14" font-weight="600" paint-order="stroke" stroke="var(--bg)" stroke-width="5">${s[2]}</text>`}});H(id+'g',`<svg viewBox="0 0 ${W} ${h}" style="min-width:660px" role="img" aria-label="${title}">${o}</svg>`);const all=k>=T[2].length;say(id+'s',(all?'':`Step ${k} of ${T[2].length}: `)+T[2][k-1][3]);say(id+'n',all?'Play step by step':'Next step');$(id+'a').disabled=all};
+$(id+'n').onclick=()=>{k=k>=T[2].length?1:k+1;draw()};$(id+'a').onclick=()=>{k=T[2].length;draw()};if(tabs.length>1)btns(id+'t',tabs.map(t=>t[0]),i=>{T=tabs[i];k=T[2].length;draw()});else{k=T[2].length;draw()}};
+// quiz: first option is correct; options are shown in alphabetical order
+const quiz=(id,Q)=>{H(id,`<p id="${id}n"></p><p id="${id}q" style="font-size:20px;font-weight:600"></p><div id="${id}o" style="display:grid;gap:10px"></div><p class="say" id="${id}s" aria-live="polite"></p><button id="${id}x">Next</button>`);let i=0,sc=0,done;const show=()=>{const x=Q[i];done=0;say(id+'q',x[0]);say(id+'s','Choose an answer.');say(id+'n',`Question ${i+1} of ${Q.length}`);H(id+'o','');x[1].map((t,j)=>[t,j]).sort((a,b)=>a[0]<b[0]?-1:1).forEach(([t,j])=>{const b=document.createElement('button');b.textContent=t;b.style.textAlign='left';b.onclick=()=>{if(!done&&!j)sc++;done=1;say(id+'s',(j?'Not quite. ':'Correct. ')+x[2]+(i==Q.length-1?` You got ${sc} of ${Q.length}.`:''))};$(id+'o').append(b)});say(id+'x',i==Q.length-1?'Start again':'Next')};$(id+'x').onclick=()=>{i=(i+1)%Q.length;if(!i)sc=0;show()};show()};
+const copyBtn=()=>{const c=$('copy');if(c)c.onclick=async()=>{try{await navigator.clipboard.writeText($('full').textContent);say('copied','Copied')}catch{$('full').parentElement.open=true;say('copied','Copy was blocked. Select the code below.')}}};copyBtn();
+
+btns('fs',['1. Needs','2. Sums','3. Picture','4. Choices','5. Crashes'],i=>{const t=[['Ask before you build','How many users? How exact? How fast? What may be lost?'],['Small sums, said aloud','10 million a day ÷ 86,400 seconds = about 116 a second.'],['Boxes and arrows','Draw one request from the user to the data and back.'],['Which shelf, and why','A sorted set, because we need the order all the time.'],['Break it yourself','Redis stops. A worker dies. A message comes twice. Now what?']][i];H('fso',`<svg viewBox="0 0 440 120" role="img" aria-label="Five steps">${[0,1,2,3,4].map(j=>`<rect x="${10+j*86}" y="${84-j*16}" width="80" height="${30+j*16}" rx="7" fill="${j<=i?'#d9480f':'#ffd9c2'}"/>`).join('')}<circle cx="${50+i*86}" cy="${50-i*10}" r="11" fill="#a86b45"/><path d="M${39+i*86} ${82-i*16}q11-26 22 0z" fill="#0b6e69"/></svg><p style="font-size:19px;font-weight:800;margin:.4em 0 0">${t[0]}</p><p style="min-height:3em">${t[1]}</p>`)});
+seq('ct','“Dinner at 8?”',[['Ravi is online',['Asha','Server 1','Redis','Server 3','Ravi'],[[0,1,'m1: Dinner at 8?','Her phone sends the text with its own ID, m1.'],[1,2,'SET sent:m1 NX','Seen this ID before? No, so go on.'],[1,2,'INCR → 42','It is number 42 in this room.'],[1,1,'save in database','Save first. Now it cannot be lost.','ok'],[1,0,'✓ saved','Asha sees one tick.'],[1,2,'where is ravi?','Look up his server.'],[2,1,'server-3','Found.'],[1,2,'PUBLISH server-3','Send it to that server’s channel.'],[2,3,'42 for ravi','Server 3 hears it.'],[3,4,'Dinner at 8?','It appears on his screen.','ok']]],['Ravi is offline',['Asha','Server 1','Redis','Push service','Ravi'],[[0,1,'m1: Dinner at 8?','Same start.'],[1,1,'save in database','Saved as number 42.','ok'],[1,2,'where is ravi?','Look him up.'],[2,1,'(nil)','His key expired. He is offline.'],[1,3,'notify ravi','Send a push notification.'],[4,1,'back! my last: 41','An hour later he opens the app.'],[1,4,'42: Dinner at 8?','He gets everything after 41, in order.','ok']]],['The tick got lost',['Asha','Server 1','Redis','Server 3','Ravi'],[[0,1,'m1: Dinner at 8?','She sends.'],[1,1,'save as 42','Saved.'],[1,0,'✓ (lost on the way)','But her network drops, and she never sees the tick.','bad'],[0,1,'m1 again','The phone tries again with the same ID.'],[1,2,'SET sent:m1 NX','Redis says it already has m1.'],[1,0,'✓ saved','No second message. Just the tick.','ok']]]]);
+{H('mt','<h3>Offer the order</h3><div id="mtv"></div><div class="row"><button class="go" id="mtn"></button><button id="mtr">New order</button></div><p class="say" id="mts"></p>');const N=['Ravi','Meena','Zoya','Imran'],D=[3,5,6,9];let i,done,t;const d=m=>{H('mtv',N.map((n,j)=>`<div style="display:grid;grid-template-columns:5em minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;margin:5px 0;border-radius:9px;background:var(--${done&&j==i?'tsoft':j==i?'soft':j<i?'rsoft':'bg'})"><strong>${n}</strong><span>${D[j]} minutes away</span><span>${done&&j==i?'accepted':j==i?'offer: 15 s':j<i?'no answer':'waiting'}</span></div>`).join(''));say('mts',m);say('mtn','15 seconds pass');$('mtn').disabled=done||i>=N.length},init=()=>{i=0;done=0;d('SET offer:Ravi order78 NX EX 15 → OK. His phone rings.')};$('mtn').onclick=()=>{if(Math.random()<.4){done=1;return d(`${N[i]} accepted. The database marks this rider as busy, only if still free.`)}i++;d(i<N.length?`No answer. The key expired by itself. Now SET offer:${N[i]} … NX.`:'Nobody accepted. Search in a wider circle.')};$('mtr').onclick=init;init()}
+calc('fu','Shrink the crowd before it reaches the database',[['n','People at 12:00',10000,1000000,10000,500000],['w','Let in by the waiting room, per second',500,20000,500,5000],['s','Phones',10,1000,10,100]],v=>{const a=v.n,b=Math.min(a,v.w*10),c=Math.min(b,v.s*20);return [['1. Page from CDN: everyone sees it',a],['2. Waiting room: let in during 10 seconds',b],['3. Not yet “sold out” in the app’s memory',c],['4. Reserved in Redis',Math.min(c,v.s)],['5. Paid and written in the database (about 80%)',Math.min(c,v.s)*.8]].map((x,i)=>bar(x[0],Math.log10(x[1]+1)/Math.log10(a+1)*100,fmt(x[1]),i>2?'teal':'or')).join('')+S(`${fmt(a)} people, but the database writes only about ${fmt(v.s*.8)} orders.`)},'Bars use a log scale, so that small numbers can be seen. The third step assumes about 20 tries per phone before “sold out” spreads.');
+calc('b62','How long must the code be?',[['l','Letters',4,9,1,7],['d','New links a day, in millions',1,200,1,10]],v=>{const n=62**v.l,y=n/(v.d*1e6*365),L='0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';let s='',x=Math.floor(n*.37);for(let i=0;i<v.l;i++){s=L[x%62]+s;x=Math.floor(x/62)}return two([big('Looks like',s),big('Possible codes',n>1e12?(n/1e12).toFixed(1)+' trillion':n>1e9?(n/1e9).toFixed(1)+' billion':(n/1e6).toFixed(1)+' million'),big('Lasts',y<1?Math.round(y*365)+' days':y>1000?'1,000+ years':y.toFixed(y<10?1:0)+' years')])+S('10 digits + 26 small + 26 capital letters = 62 choices for each place. One more letter gives 62 times more codes.')});
+quiz('qz',[['A flash sale reads stock = 1, then writes 0, as two commands. What can happen?',['The last phone is sold twice','The sale is only slower','Redis crashes'],'Two people can read 1 before anyone writes 0.'],['Chat: in which order?',['Save, then deliver','Deliver, then save','Only deliver'],'If the server dies in between, the message still exists.'],['20 million players × 75 bytes. Do we need a cluster?',['No, 1.5 GB fits on one server','Yes, always','Only for the top 100'],'Do the sums before you add complexity.'],['The matching service crashes while it holds a rider. What happens?',['The hold expires after 15 seconds','The rider is lost forever','Two orders get him'],'That is why the key has a TTL.'],['Your shortener must show click counts. Which redirect?',['302','301','404'],'With 301 browsers may skip your server next time.'],['200 servers hold phone connections. One dies. What is the danger?',['100,000 phones reconnect at once','Old messages vanish','Nothing'],'Let phones wait a random time.'],['The short-link counter was lost and starts at 0. What now?',['Set it above the largest code in the database','Let it run','Delete the database'],'Otherwise it gives out codes that already exist.']]);
+
+}
+</script></body></html>

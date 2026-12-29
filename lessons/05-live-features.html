@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live features with Redis</title>
+<meta name="claude:search" content="A beginner lesson on live features with Redis: leaderboards, Pub/Sub, streams and consumer groups, nearby search, daily active users, retention, streaks and news feeds. Readers move a live scoreboard, crash a worker, drop pins on a map and compare push and pull feeds, with runnable Python and real output.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a120d);--ink:light-dark(#24150c,#f8ebe1);--mute:light-dark(#6b5548,#c9b1a1);--or:light-dark(#d9480f,#ff8a4c);--field:light-dark(#d9480f,#8f2f09);--soft:light-dark(#fff0e6,#2b1c13);--line:light-dark(#eccfbd,#513525);--teal:light-dark(#0b6e69,#5cc9c1);--tsoft:light-dark(#dff3f1,#12322f);--red:light-dark(#b3142c,#ff8c9b);--rsoft:light-dark(#ffe6e9,#3d161c);--code:#24150c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:64px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.12;margin:0 0 .5em;text-wrap:balance}h1{font-size:clamp(36px,6vw,52px)}h2{font-size:clamp(29px,4.4vw,40px)}h3{font-size:24px;margin-top:1.6em}
+p{margin:0 0 1em}p,li{max-width:70ch}li{margin-bottom:.45em}a{color:var(--or)}
+.band{padding:clamp(40px,6vw,76px) max(5vw,16px)}.in{max-width:1080px;margin:auto}.tint{background:var(--soft)}
+pre,.scroll{overflow-x:auto}pre{background:var(--code);color:#fbeee4;font:14px/1.6 "JetBrains Mono",monospace;padding:18px;border-radius:12px;margin:0 0 1em}code{font:.88em "JetBrains Mono",monospace;overflow-wrap:anywhere}pre code{font:inherit;overflow-wrap:normal}pre i{color:#ffb48a;font-style:normal}
+.out{background:#0c2b29;color:#d8f5f2}
+.note{border-radius:14px;padding:18px 20px;margin:1.3em 0}.note p:last-child{margin:0}.note b:first-child{display:block;font-size:18px;margin-bottom:4px}
+.ana{background:var(--soft)}.tint .ana{background:var(--bg)}.real{background:var(--tsoft)}.warn{background:var(--rsoft)}
+.sim{background:var(--bg);border:2px solid var(--or);border-radius:18px;padding:clamp(16px,3vw,28px);margin:1.6em 0}.sim h3{margin-top:0}
+button,select,input[type=number]{font:600 16px Manrope,sans-serif;min-height:44px;border-radius:10px;border:1.5px solid var(--or);background:var(--bg);color:var(--ink);padding:8px 15px;cursor:pointer}button:hover{background:var(--soft)}button.on,button.go{background:var(--field);color:#fff}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--or)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:.8em 0}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:22px}.big{font:600 clamp(28px,5vw,42px)/1.1 Fraunces,serif;color:var(--or);display:block}
+.say{min-height:3.4em;background:var(--soft);border-radius:10px;padding:12px 14px;margin:.8em 0 0}
+table{border-collapse:collapse;width:100%;font-size:15.5px;margin:0 0 1.2em}th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}th{color:var(--mute)}
+figure{margin:1.6em 0}figure svg{width:100%;min-width:660px;height:auto;display:block}figcaption{color:var(--mute);font-size:15px;margin-top:8px}svg text{font-family:Manrope,sans-serif;fill:var(--ink)}
+nav{background:var(--bg);border-bottom:1px solid var(--line);z-index:5}nav div{display:flex;gap:20px;padding:12px max(5vw,16px);overflow-x:auto}nav a{flex:none;text-decoration:none;color:var(--ink);font-weight:600;font-size:15px}@media(min-width:900px){nav{position:sticky;top:0}}
+details{border-bottom:1px solid var(--line);padding:12px 0}summary{cursor:pointer;font-weight:800;min-height:32px}details p{margin:.6em 0}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0 3px 7.5em}.stack td::before{content:attr(data-l);float:left;width:7em;margin-left:-7.5em;color:var(--mute);font-weight:600}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i++;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<style>header.h{background:var(--field);color:#fff}header.h .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:32px;align-items:center}header.h .by{font-weight:800}.pic{background:#fff4ec;color:#24150c;border-radius:20px;padding:18px}.pic svg{width:100%;height:auto;display:block}.pic svg text{fill:#24150c}.pic p{margin:.6em 0 0;font-size:15.5px}.pic button{background:#fff;color:#24150c;border-color:#d9480f}.pic button:hover{background:#ffd9c2}
+.sq svg{width:100%;height:auto;display:block}.chip{display:inline-block;background:var(--soft);border:1.5px solid var(--or);border-radius:8px;padding:6px 10px;margin:3px;font-weight:600;font-size:15px}.chip.t{background:var(--tsoft);border-color:var(--teal)}.chip.r{background:var(--rsoft);border-color:var(--red)}.grid{display:grid;gap:4px}</style></head><body>
+<header class="h band"><div class="in"><div><h1>Live features people love</h1><p>Scoreboards that move, “your rider is 2 minutes away”, streaks, feeds. They look like magic. Underneath, each one is a shelf you already know.</p><p>TiffinGo wants riders to compete, customers to track orders, and everyone to come back tomorrow.</p><p class="by">Shivank Agrawal<br>Future with Shivank</p></div><div class="pic" id="pic"><h3 style="margin-top:0">Rider league, live</h3><div id="lb"></div><div class="row"><button id="lb1">Ravi delivers</button><button id="lb2">Everyone delivers</button></div></div></div></header>
+<nav aria-label="Sections"><div><a href="#board">Leaderboard</a><a href="#pubsub">Pub/Sub</a><a href="#streams">Streams</a><a href="#near">Nearby</a><a href="#habits">Daily habits</a><a href="#feed">Feeds</a><a href="#practice">Practice</a></div></nav>
+<section class="band" id="board" style="--figbg:var(--bg)"><div class="in"><h2>Leaderboards: a race that re-sorts itself</h2><p>In a normal database, “what is my rank?” means counting everyone above me. With a million riders, asked thousands of times a minute, that hurts. A sorted set keeps the order ready.</p><table class="stack"><thead><tr><th>Question</th><th>Command</th><th>Work</th></tr></thead><tbody><tr><td>Add 1 delivery to Ravi</td><td><code>ZINCRBY board 1 ravi</code></td><td>A few hops</td></tr><tr><td>Top 10</td><td><code>ZRANGE board 0 9 REV WITHSCORES</code></td><td>A few hops + 10</td></tr><tr><td>Ravi's place</td><td><code>ZREVRANK board ravi</code>, then add 1</td><td>A few hops</td></tr><tr><td>Two above and two below</td><td><code>ZRANGE</code> from place − 2 to place + 2</td><td>A few hops + 5</td></tr></tbody></table><p>Ranks start at 0, so the first place is 0. That is why we add 1.</p><p>We load 100,000 riders with random scores, then ask those questions.</p><pre><code>def leaderboard():
+    """Top riders, my rank, and the people around me"""
+    random.seed(7)
+    r.zadd("board", {f"rider{i}": random.randint(1, 10_000) for i in range(100_000)})
+    print("top 3          :", r.zrange("board", 0, 2, desc=True, withscores=True))
+    rank = r.zrevrank("board", "rider42")
+    print("rider42 is     : #" + str(rank + 1), "of", r.zcard("board"))
+    print("neighbours     :", r.zrange("board", rank - 2, rank + 2, desc=True))
+    start = time.perf_counter()
+    for _ in range(1000):
+        r.zincrby("board", 1, "rider42")
+        r.zrevrank("board", "rider42")
+    ms = (time.perf_counter() - start)
+    print(f"update + rank  : {ms:.2f} ms per rider, network included")</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>top 3          : [('rider9874', 10000.0), ('rider97267', 10000.0), ('rider88026', 10000.0)]
+rider42 is     : #8239 of 100000
+neighbours     : ['rider49469', 'rider4595', 'rider42', 'rider341', 'rider23566']
+update + rank  : 0.22 ms per rider, network included</code></pre><p>Updating a score and finding the new rank took well under a millisecond, with 100,000 riders on the board.</p><h3>Two riders have 50 points. Who is first?</h3><p>Redis breaks ties by name, which is not fair. Usually the one who <strong>got there first</strong> should win. The trick: hide the time inside the score.</p><pre><code>score = points × 10,000,000,000 + (far future − time reached)</code></pre><p>Points stay in the big part. The small part is larger for people who arrived earlier.</p><div class="sim" id="tie"></div><pre><code>def ties():
+    """Same points: who got there first?"""
+    END = 2_000_000_000                       <i># a moment far in the future (seconds)</i>
+
+    def score(points, reached_at):
+        return points * 10_000_000_000 + (END - reached_at)
+
+    r.zadd("fair", {"asha": score(50, 1_798_000_900),
+                    "ravi": score(50, 1_798_000_100),    <i># reached 50 earlier</i>
+                    "zoya": score(49, 1_798_000_000)})
+    for name, value in r.zrange("fair", 0, -1, desc=True, withscores=True):
+        print(f"{name}: {int(value) // 10_000_000_000} points")
+    print("same place for ties:", 1 + r.zcount("fair", score(51, END), "+inf"), "(everyone on 50)")
+    print("biggest safe whole number in a score: 2^53 =", 2 ** 53)</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>ravi: 50 points
+asha: 50 points
+zoya: 49 points
+same place for ties: 1 (everyone on 50)
+biggest safe whole number in a score: 2^53 = 9007199254740992</code></pre><div class="note warn"><b>Numbers have a limit</b><p>Scores are exact only up to 2^53, about 9,000,000,000,000,000. With our formula, points must stay below about 900,000. If yours are bigger, use a smaller time part, for example minutes. Also, a plain <code>ZINCRBY</code> would break this score. Read, recalculate and write inside a Lua script.</p></div><h3>Same rank for the same points?</h3><table class="stack"><thead><tr><th>Riders</th><th>Points</th><th>1, 2, 3, 4</th><th>1, 2, 2, 4</th><th>1, 2, 2, 3</th></tr></thead><tbody><tr><td>Meena</td><td>52</td><td>1</td><td>1</td><td>1</td></tr><tr><td>Ravi</td><td>50</td><td>2</td><td>2</td><td>2</td></tr><tr><td>Asha</td><td>50</td><td>3</td><td>2</td><td>2</td></tr><tr><td>Zoya</td><td>49</td><td>4</td><td>4</td><td>3</td></tr></tbody></table><p>The middle style is easy: count how many have <strong>more</strong> points and add 1 (<code>ZCOUNT</code>). For the last style, keep a second sorted set with each different score once.</p><h3>Weekly, friends, city</h3><ul><li><strong>Weekly:</strong> use a new key each week, <code>board:2026-W52</code>, with a TTL. Yesterday's boards add up with <code>ZUNIONSTORE</code>.</li><li><strong>Friends:</strong> ask for just their scores with <code>ZMSCORE board asha meena</code>, and sort in the app.</li><li><strong>City:</strong> <code>board:pune</code>. A rider can be on several boards.</li></ul><h3>When one server is not enough</h3><p>One sorted set lives on one server. With hundreds of millions of members, or too many updates, you must split it.</p><div class="sim" id="shd"></div><div class="note real"><b>Where you see it</b><p>Games, sales teams, quiz apps, step counters. Many apps show an exact rank only to the top 1,000, and tell everyone else “top 12%”. People don't mind, and it is far cheaper.</p></div></div></section><section class="band tint" id="pubsub" style="--figbg:var(--soft)"><div class="in"><h2>Pub/Sub: a loudspeaker</h2><p>Asha is watching her order on the phone. The kitchen updates it on another server. How does the news reach her screen? <code>PUBLISH</code> shouts into a channel, and every connection that did <code>SUBSCRIBE</code> hears it at once.</p><div class="sim" id="ws"></div><p>Each app server holds many phone connections (called WebSockets). It listens only to the channels its own phones need, and passes the message on.</p><h3>But it forgets at once</h3><pre><code>def missed_message():
+    """Pub/Sub does not wait for you"""
+    print("nobody listening :", r.publish("order:77", "cooking"), "people heard it")
+    phone = r.pubsub()
+    phone.subscribe("order:77")
+    phone.get_message(timeout=1)              <i># the "you are subscribed" message</i>
+    print("phone listening  :", r.publish("order:77", "on the way"), "person heard it")
+    print("phone received   :", phone.get_message(timeout=1)["data"])
+    phone.close()
+    r.publish("order:77", "delivered")
+    print("phone closed     : 'delivered' is lost")</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>nobody listening : 0 people heard it
+phone listening  : 1 person heard it
+phone received   : on the way
+phone closed     : 'delivered' is lost</code></pre><p><code>PUBLISH</code> tells you how many heard it. “0” is not an error. Nothing is saved, so a phone in a lift misses the news.</p><h3>Save first, then ring the bell</h3><p>Put the update in a stream, then publish a tiny “something new” message. When a phone returns, it says “the last thing I saw was number X” and reads the rest.</p><pre><code>def store_then_notify():
+    """Save first, then ring the bell"""
+    def update(status):
+        with r.pipeline() as p:
+            p.xadd("order:77:log", {"status": status}, maxlen=100)
+            p.publish("order:77", "new")
+            p.execute()
+
+    update("cooking")
+    last_seen = r.xrevrange("order:77:log", count=1)[0][0]
+    print("phone saw 'cooking', then lost its network")
+    update("on the way")
+    update("delivered")
+    missed = r.xrange("order:77:log", min="(" + last_seen)
+    print("after reconnect it asks for the rest:", [d["status"] for _, d in missed])</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>phone saw 'cooking', then lost its network
+after reconnect it asks for the rest: ['on the way', 'delivered']</code></pre><div class="note ana"><b>Letter box and doorbell</b><p>The stream is the letter box. Pub/Sub is the bell. If you miss the bell, the letter is still there.</p></div><h3>Know the limits</h3><ul><li>A very slow listener is disconnected, because its unread messages fill memory.</li><li>In a cluster, normal Pub/Sub copies every message to every server. <code>SPUBLISH</code> and <code>SSUBSCRIBE</code> (Redis 7) keep a channel on one part of the cluster.</li><li>For the last step to the phone, WebSockets are common. If news flows only from server to phone, server-sent events are simpler.</li><li>Don't make one channel for the whole app. Use one per order or per user.</li></ul></div></section><section class="band" id="streams" style="--figbg:var(--bg)"><div class="in"><h2>Streams: nothing gets lost</h2><p>Pub/Sub is for “nice to know”. For “must be done”, use a stream with a <strong>consumer group</strong>.</p><div class="sim" id="cg"></div><p>Each group has its own bookmark. In a group, each entry goes to one worker and stays <strong>pending</strong> until that worker says <code>XACK</code>.</p><p>In the run below, Ravi takes orders 1 to 3 and crashes. <code>xautoclaim</code> means “give me entries that have been pending too long”. Meena uses it to finish his work.</p><pre><code>def consumer_groups():
+    """Two teams, one crash, nothing lost"""
+    for team in ("kitchen", "analytics"):
+        r.xgroup_create("orders", team, id="0", mkstream=True)
+    for order in range(1, 7):
+        r.xadd("orders", {"order": order})
+
+    def take(team, worker, n):
+        reply = r.xreadgroup(team, worker, {"orders": "&gt;"}, count=n)
+        return reply[0][1] if reply else []
+
+    ravi = take("kitchen", "ravi", 3)
+    meena = take("kitchen", "meena", 3)
+    print("ravi got :", [d["order"] for _, d in ravi], "| meena got:", [d["order"] for _, d in meena])
+    print("analytics gets its own copy:", [d["order"] for _, d in take("analytics", "bot", 9)])
+    r.xack("orders", "kitchen", *[i for i, _ in meena])
+    print("ravi crashes. pending:", r.xpending("orders", "kitchen")["pending"])
+    time.sleep(0.06)
+    _, rescued, _ = r.xautoclaim("orders", "kitchen", "meena", min_idle_time=50)
+    print("meena rescues:", [d["order"] for _, d in rescued])
+    r.xack("orders", "kitchen", *[i for i, _ in rescued])
+    print("pending now  :", r.xpending("orders", "kitchen")["pending"])</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>ravi got : ['1', '2', '3'] | meena got: ['4', '5', '6']
+analytics gets its own copy: ['1', '2', '3', '4', '5', '6']
+ravi crashes. pending: 3
+meena rescues: ['1', '2', '3']
+pending now  : 0</code></pre><h3>Rules for real life</h3><ul><li><strong>At least once.</strong> Meena may repeat something Ravi had almost finished. Make the work safe to repeat.</li><li><strong>Idle time:</strong> choose it longer than your slowest normal job. Too short, and two workers do the same job.</li><li><strong>Poison entries:</strong> <code>XPENDING</code> shows how many times each entry was delivered. After 5 tries, copy it to <code>orders:dead</code> and <code>XACK</code> it.</li><li><strong>Trim:</strong> <code>XADD orders MAXLEN ~ 100000 …</code>. The <code>~</code> means “about”, which is faster. But normal trimming can also remove entries nobody has read yet. Since Redis 8.2 you can add <code>ACKED</code> to remove only what every group has finished.</li><li><strong>Order:</strong> one worker reads in order. Several workers finish in any order. If the order of one customer's events matters, use several streams and send each customer always to the same one.</li><li><strong>Watch the lag:</strong> <code>XINFO GROUPS orders</code> shows <code>lag</code>, how many entries are waiting to be read. Growing lag means you need more workers.</li></ul><p>Two newer shortcuts: <code>XREADGROUP … CLAIM 30000</code> (Redis 8.4) reads new entries and rescues old ones together, and <code>XNACK</code> (8.8) lets a worker say “I can't do this, give it to someone else now”.</p><table class="stack"><thead><tr><th></th><th>Pub/Sub</th><th>Stream</th></tr></thead><tbody><tr><td>Offline reader</td><td>Misses it</td><td>Reads later</td></tr><tr><td>Speed</td><td>Instant</td><td>Nearly instant with <code>BLOCK</code></td></tr><tr><td>Memory</td><td>None</td><td>Grows until you trim</td></tr><tr><td>Use for</td><td>Typing…, live location, “refresh now”</td><td>Orders, payments, emails</td></tr></tbody></table></div></section><section class="band tint" id="near" style="--figbg:var(--soft)"><div class="in"><h2>Nearby: who can pick this up?</h2><p>A customer orders. We need riders within 3 km who are online <strong>now</strong>. Geo gives the first part. But a rider whose phone died an hour ago is still on the map!</p><div class="sim" id="nb"></div><p>So keep two things: the map (<code>GEOADD</code>) and a sorted set of last-seen times. Search the map, then drop anyone not seen in the last 30 seconds. A small sweeper removes old ones completely.</p><pre><code>def riders_nearby():
+    """Nearby, and still online"""
+    here = (77.6200, 12.9400)
+    now = 1000
+    for name, lon, lat, seen in (("ravi", 77.6210, 12.9410, 995), ("meena", 77.6300, 12.9450, 998),
+                                 ("john", 77.6202, 12.9402, 700), ("zoya", 77.7500, 12.9900, 999)):
+        r.geoadd("riders", (lon, lat, name))
+        r.zadd("riders:seen", {name: seen})
+    near = r.geosearch("riders", longitude=here[0], latitude=here[1], radius=3, unit="km",
+                       sort="ASC", withdist=True)
+    print("on the map within 3 km:", near)
+    seen = r.zmscore("riders:seen", [n for n, _ in near])
+    print("seen in last 30 s     :", [n for (n, _), s in zip(near, seen) if now - s &lt;= 30])
+    gone = r.zrange("riders:seen", "-inf", now - 60, byscore=True)
+    r.zrem("riders", *gone)
+    r.zrem("riders:seen", *gone)
+    print("cleaned up            :", gone)</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>on the map within 3 km: [['john', 0.0312], ['ravi', 0.1554], ['meena', 1.2181]]
+seen in last 30 s     : ['ravi', 'meena']
+cleaned up            : ['john']</code></pre><p>John is the closest but was last seen 300 seconds ago, so he is skipped and cleaned up.</p><h3>Make it work for a big city</h3><ul><li><strong>Fewer writes:</strong> the app sends a location only if the rider moved 20 metres or 5 seconds passed. 50,000 riders ÷ 5 seconds = 10,000 updates a second. One Redis can do that.</li><li><strong>Split by city:</strong> <code>riders:pune</code>, <code>riders:delhi</code>. Search the neighbour too when someone is near the border.</li><li><strong>Split by type:</strong> bikes and vans in different keys, so you don't search and then throw away.</li><li><strong>Few results?</strong> Search 1 km, then 3, then 5. Always use <code>COUNT</code>.</li><li><strong>Straight line is not road.</strong> Take the nearest 10, then ask a maps service for real travel times.</li></ul><h3>Restaurants are easier</h3><p>They don't move. Load them once and update when one opens or closes. Keep only IDs in geo, and get names and ratings from hashes. For filters such as “veg, under ₹300, open now”, use Redis Search, PostGIS or Elasticsearch.</p><h3>Other ways to cut up a map</h3><table class="stack"><thead><tr><th>Method</th><th>Picture</th><th>Good for</th></tr></thead><tbody><tr><td>Geohash (what Redis uses)</td><td>Squares inside squares</td><td>Simple “near me” searches</td></tr><tr><td>Quadtree</td><td>Squares that split only where it is crowded</td><td>Busy centre, empty countryside</td></tr><tr><td>H3</td><td>Six-sided cells, like a honeycomb</td><td>Demand maps, pricing by area. All neighbours are equally far</td></tr><tr><td>S2</td><td>Squares drawn on a globe</td><td>World-wide shapes and borders</td></tr><tr><td>R-tree (PostGIS)</td><td>Boxes around shapes</td><td>Delivery zones, roads, “is this point inside?”</td></tr></tbody></table><p>With H3, you can also keep one Redis set for each cell, and read your own cell and its six neighbours.</p><div class="note warn"><b>Privacy</b><p>A live location is personal data. Round it, keep it only for a short time, and don't show a rider's position before the order is accepted.</p></div></div></section><section class="band" id="habits" style="--figbg:var(--bg)"><div class="in"><h2>Daily users, returning users, streaks</h2><p>Three questions every product team asks:</p><ol><li>How many different people came today? (<strong>DAU</strong>)</li><li>Of those who joined on Monday, how many came back? (<strong>retention</strong>)</li><li>How many days in a row has Asha come? (<strong>streak</strong>)</li></ol><div class="sim" id="act"></div><p>One bitmap for each day answers them all. Bit 5 means user number 5.</p><table class="stack"><thead><tr><th>Question</th><th>How</th></tr></thead><tbody><tr><td>Came today</td><td><code>BITCOUNT on:wed</code></td></tr><tr><td>Came on any day this week</td><td><code>BITOP OR week mon tue …</code>, then <code>BITCOUNT</code></td></tr><tr><td>Joined Monday and came back Tuesday</td><td><code>BITOP AND back mon tue</code>, then <code>BITCOUNT</code></td></tr><tr><td>Streak</td><td>Look at yesterday, the day before… until a 0</td></tr></tbody></table><pre><code>def activity():
+    """Daily, weekly, came back, streak"""
+    days = {"mon": [1, 2, 3, 5], "tue": [2, 3, 5], "wed": [3, 5, 8]}
+    for day, users in days.items():
+        for user in users:
+            r.setbit(f"on:{day}", user, 1)
+            r.pfadd(f"seen:{day}", user)
+    print("each day         :", [r.bitcount(f"on:{d}") for d in days])
+    keys = [f"on:{d}" for d in days]
+    r.bitop("OR", "any", *keys)
+    r.bitop("AND", "all", *keys)
+    print("any of 3 days    :", r.bitcount("any"), "| rough count:", r.pfcount(*[f"seen:{d}" for d in days]))
+    print("all 3 days       :", r.bitcount("all"))
+    r.bitop("AND", "back", "on:mon", "on:tue")
+    print("Mon users back Tue:", f"{r.bitcount('back')} of {r.bitcount('on:mon')} = {r.bitcount('back') / r.bitcount('on:mon'):.0%}")
+    streak = 0
+    for day in ("wed", "tue", "mon"):
+        if not r.getbit(f"on:{day}", 5):
+            break
+        streak += 1
+    print("user 5 streak    :", streak, "days")</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>each day         : [4, 3, 3]
+any of 3 days    : 5 | rough count: 5
+all 3 days       : 2
+Mon users back Tue: 3 of 4 = 75%
+user 5 streak    : 3 days</code></pre><p>“Came back” can mean three things. <strong>Exactly on day 7:</strong> AND with that one day. <strong>On any day from 7 to 14:</strong> OR those days first, then AND. <strong>On day 7 or any later day:</strong> OR everything since day 7, then AND. Always say which one you mean, because the numbers differ a lot.</p><p>If you need only counts and not names, a HyperLogLog for each day costs at most 12 KB, and <code>PFCOUNT mon tue wed</code> merges them. But it cannot answer retention well, because “in both” is a guess on a guess.</p><h3>Three traps</h3><ul><li><strong>Adding days is wrong.</strong> Mon 4 + Tue 3 + Wed 3 = 10, but only 5 different people came. Always OR or merge.</li><li><strong>Whose midnight?</strong> For a user in Dubai and one in Delhi, “today” ends at different times. Choose one time zone for reports, and the user's own for streaks.</li><li><strong>Big <code>BITOP</code> blocks Redis.</strong> For 100 million users, run it on a replica or at night, and save the answer.</li></ul><p>Streaks alone don't need bitmaps. A hash with <code>last_day</code> and <code>count</code> for each user is enough. Came yesterday? Add 1. Already today? Do nothing. Otherwise start again at 1.</p></div></section><section class="band tint" id="feed" style="--figbg:var(--soft)"><div class="in"><h2>Feeds: cook before or after they ask?</h2><p>Asha follows 300 food lovers. When she opens the app, she wants their latest posts, newest first. There are two ways.</p><div class="note ana"><b>Newspaper or library</b><p><strong>Push:</strong> the newspaper is put in every letter box each morning. Reading is instant, but printing for a million homes is heavy. <strong>Pull:</strong> you go to the library and look at 300 shelves yourself. Nothing is delivered, but each visit is slow.</p></div><div class="sim" id="fd"></div><ul><li><strong>Push</strong> (also called fan-out on write): when someone posts, add the post ID to every follower's feed. Good, because people read far more often than they post.</li><li><strong>Pull</strong> (fan-out on read): when Asha opens the app, collect from everyone she follows.</li><li><strong>Mix:</strong> push for normal people. For stars with millions of followers, don't push. Pull their posts when a fan opens the app. This is what most large networks do in some form.</li></ul><p>In the code, Asha is a normal author, and <code>chef_star</code> is famous. <code>read</code> joins Ravi's own feed with the star's posts.</p><pre><code>def feeds():
+    """Push for most, pull for the famous"""
+    r.sadd("followers:asha", "ravi", "meena")
+    r.sadd("famous:followed_by:ravi", "chef_star")       <i># has millions of followers</i>
+
+    def post(author, post_id, famous=False):
+        r.zadd(f"posts:{author}", {post_id: post_id})
+        if not famous:
+            for fan in r.smembers(f"followers:{author}"):
+                r.zadd(f"feed:{fan}", {post_id: post_id})
+                r.zremrangebyrank(f"feed:{fan}", 0, -501)     <i># keep the newest 500</i>
+
+    post("asha", 101)
+    post("chef_star", 102, famous=True)
+    post("asha", 103)
+
+    def read(user):
+        sources = [f"feed:{user}"] + [f"posts:{a}" for a in r.smembers(f"famous:followed_by:{user}")]
+        return r.zunion(sources, aggregate="MAX")[::-1][:20]
+
+    print("stored in ravi's feed :", r.zrange("feed:ravi", 0, -1, desc=True))
+    print("what ravi sees        :", read("ravi"))
+    print("what meena sees       :", read("meena"))</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>stored in ravi's feed : ['103', '101']
+what ravi sees        : ['103', '102', '101']
+what meena sees       : ['103', '101']</code></pre><p>Post 102 was never copied to Ravi's feed, but he still sees it in the right place.</p><h3>Details that matter</h3><ul><li>Store only <strong>IDs</strong>, about 500 per person. Post text lives once, in its own cache.</li><li>Don't build feeds for people who have not opened the app for a month. Build it when they return.</li><li>Do the pushing in background workers, never while the author waits.</li><li><strong>Next page:</strong> ask for “posts older than ID 101”, not “page 2”. New posts would shift the pages and show repeats.</li><li><strong>Deleted a post?</strong> Don't search a million feeds. Skip it when reading.</li><li>The feed is a copy. If Redis loses it, build it again from the database.</li></ul><div class="sim" id="fmem"></div></div></section><section class="band" id="practice" style="--figbg:var(--bg)"><div class="in"><h2>Practice</h2><div class="sim"><h3>What would you use?</h3><div id="qz"></div></div><h3>Say it in an interview</h3><details><summary>Why is a sorted set good for a leaderboard?</summary><p>It keeps members in order all the time. Updating a score, reading the top 10 and finding a rank each take only a few hops, even with millions of members.</p></details><details><summary>How do you break ties by time?</summary><p>Put points in the high part of the score and “far future minus time” in the low part. Keep the total under 2^53, and update with a script.</p></details><details><summary>Pub/Sub or streams?</summary><p>Pub/Sub when missing a message is fine. Streams when each message must be handled, read later, or read by several teams.</p></details><details><summary>What happens to a stream entry when its worker crashes?</summary><p>It stays pending. After an idle time, another worker claims it with XAUTOCLAIM. So work must be safe to repeat.</p></details><details><summary>How do you show only online riders?</summary><p>Keep a last-seen sorted set beside the geo key. Filter the search result by last-seen, and sweep old riders from both.</p></details><details><summary>Push or pull for a news feed?</summary><p>Push for normal authors so reading is quick, pull for authors with huge followings, and join both when reading.</p></details><details><summary>How do you count weekly users from daily data?</summary><p>Merge, don't add. OR the daily bitmaps, or PFCOUNT the daily HyperLogLogs.</p></details><h3>Run the lab</h3><p>The code is in <code>labs/lab5.py</code>.</p><div class="row"><button class="go" id="copy">Copy the full code</button><span id="copied" aria-live="polite"></span></div><details><summary>Show the full code</summary><pre id="full"><code>"""
+Redis course, Lesson 5: Live features
+Shivank Agrawal - Future with Shivank
+
+HOW TO RUN
+  1. Start a practice Redis (this lab deletes everything in it):
+         docker run --rm -p 6399:6379 redis:8.10
+  2. pip install redis
+  3. python lab5.py        -&gt; runs every experiment
+     python lab5.py 3      -&gt; runs only experiment 3
+"""
+import random
+import sys
+import threading
+import time
+
+import redis
+
+r = redis.Redis(host="localhost", port=6399, decode_responses=True)
+
+
+def leaderboard():
+    """Top riders, my rank, and the people around me"""
+    random.seed(7)
+    r.zadd("board", {f"rider{i}": random.randint(1, 10_000) for i in range(100_000)})
+    print("top 3          :", r.zrange("board", 0, 2, desc=True, withscores=True))
+    rank = r.zrevrank("board", "rider42")
+    print("rider42 is     : #" + str(rank + 1), "of", r.zcard("board"))
+    print("neighbours     :", r.zrange("board", rank - 2, rank + 2, desc=True))
+    start = time.perf_counter()
+    for _ in range(1000):
+        r.zincrby("board", 1, "rider42")
+        r.zrevrank("board", "rider42")
+    ms = (time.perf_counter() - start)
+    print(f"update + rank  : {ms:.2f} ms per rider, network included")
+
+
+def ties():
+    """Same points: who got there first?"""
+    END = 2_000_000_000                       <i># a moment far in the future (seconds)</i>
+
+    def score(points, reached_at):
+        return points * 10_000_000_000 + (END - reached_at)
+
+    r.zadd("fair", {"asha": score(50, 1_798_000_900),
+                    "ravi": score(50, 1_798_000_100),    <i># reached 50 earlier</i>
+                    "zoya": score(49, 1_798_000_000)})
+    for name, value in r.zrange("fair", 0, -1, desc=True, withscores=True):
+        print(f"{name}: {int(value) // 10_000_000_000} points")
+    print("same place for ties:", 1 + r.zcount("fair", score(51, END), "+inf"), "(everyone on 50)")
+    print("biggest safe whole number in a score: 2^53 =", 2 ** 53)
+
+
+def missed_message():
+    """Pub/Sub does not wait for you"""
+    print("nobody listening :", r.publish("order:77", "cooking"), "people heard it")
+    phone = r.pubsub()
+    phone.subscribe("order:77")
+    phone.get_message(timeout=1)              <i># the "you are subscribed" message</i>
+    print("phone listening  :", r.publish("order:77", "on the way"), "person heard it")
+    print("phone received   :", phone.get_message(timeout=1)["data"])
+    phone.close()
+    r.publish("order:77", "delivered")
+    print("phone closed     : 'delivered' is lost")
+
+
+def store_then_notify():
+    """Save first, then ring the bell"""
+    def update(status):
+        with r.pipeline() as p:
+            p.xadd("order:77:log", {"status": status}, maxlen=100)
+            p.publish("order:77", "new")
+            p.execute()
+
+    update("cooking")
+    last_seen = r.xrevrange("order:77:log", count=1)[0][0]
+    print("phone saw 'cooking', then lost its network")
+    update("on the way")
+    update("delivered")
+    missed = r.xrange("order:77:log", min="(" + last_seen)
+    print("after reconnect it asks for the rest:", [d["status"] for _, d in missed])
+
+
+def consumer_groups():
+    """Two teams, one crash, nothing lost"""
+    for team in ("kitchen", "analytics"):
+        r.xgroup_create("orders", team, id="0", mkstream=True)
+    for order in range(1, 7):
+        r.xadd("orders", {"order": order})
+
+    def take(team, worker, n):
+        reply = r.xreadgroup(team, worker, {"orders": "&gt;"}, count=n)
+        return reply[0][1] if reply else []
+
+    ravi = take("kitchen", "ravi", 3)
+    meena = take("kitchen", "meena", 3)
+    print("ravi got :", [d["order"] for _, d in ravi], "| meena got:", [d["order"] for _, d in meena])
+    print("analytics gets its own copy:", [d["order"] for _, d in take("analytics", "bot", 9)])
+    r.xack("orders", "kitchen", *[i for i, _ in meena])
+    print("ravi crashes. pending:", r.xpending("orders", "kitchen")["pending"])
+    time.sleep(0.06)
+    _, rescued, _ = r.xautoclaim("orders", "kitchen", "meena", min_idle_time=50)
+    print("meena rescues:", [d["order"] for _, d in rescued])
+    r.xack("orders", "kitchen", *[i for i, _ in rescued])
+    print("pending now  :", r.xpending("orders", "kitchen")["pending"])
+
+
+def riders_nearby():
+    """Nearby, and still online"""
+    here = (77.6200, 12.9400)
+    now = 1000
+    for name, lon, lat, seen in (("ravi", 77.6210, 12.9410, 995), ("meena", 77.6300, 12.9450, 998),
+                                 ("john", 77.6202, 12.9402, 700), ("zoya", 77.7500, 12.9900, 999)):
+        r.geoadd("riders", (lon, lat, name))
+        r.zadd("riders:seen", {name: seen})
+    near = r.geosearch("riders", longitude=here[0], latitude=here[1], radius=3, unit="km",
+                       sort="ASC", withdist=True)
+    print("on the map within 3 km:", near)
+    seen = r.zmscore("riders:seen", [n for n, _ in near])
+    print("seen in last 30 s     :", [n for (n, _), s in zip(near, seen) if now - s &lt;= 30])
+    gone = r.zrange("riders:seen", "-inf", now - 60, byscore=True)
+    r.zrem("riders", *gone)
+    r.zrem("riders:seen", *gone)
+    print("cleaned up            :", gone)
+
+
+def activity():
+    """Daily, weekly, came back, streak"""
+    days = {"mon": [1, 2, 3, 5], "tue": [2, 3, 5], "wed": [3, 5, 8]}
+    for day, users in days.items():
+        for user in users:
+            r.setbit(f"on:{day}", user, 1)
+            r.pfadd(f"seen:{day}", user)
+    print("each day         :", [r.bitcount(f"on:{d}") for d in days])
+    keys = [f"on:{d}" for d in days]
+    r.bitop("OR", "any", *keys)
+    r.bitop("AND", "all", *keys)
+    print("any of 3 days    :", r.bitcount("any"), "| rough count:", r.pfcount(*[f"seen:{d}" for d in days]))
+    print("all 3 days       :", r.bitcount("all"))
+    r.bitop("AND", "back", "on:mon", "on:tue")
+    print("Mon users back Tue:", f"{r.bitcount('back')} of {r.bitcount('on:mon')} = {r.bitcount('back') / r.bitcount('on:mon'):.0%}")
+    streak = 0
+    for day in ("wed", "tue", "mon"):
+        if not r.getbit(f"on:{day}", 5):
+            break
+        streak += 1
+    print("user 5 streak    :", streak, "days")
+
+
+def feeds():
+    """Push for most, pull for the famous"""
+    r.sadd("followers:asha", "ravi", "meena")
+    r.sadd("famous:followed_by:ravi", "chef_star")       <i># has millions of followers</i>
+
+    def post(author, post_id, famous=False):
+        r.zadd(f"posts:{author}", {post_id: post_id})
+        if not famous:
+            for fan in r.smembers(f"followers:{author}"):
+                r.zadd(f"feed:{fan}", {post_id: post_id})
+                r.zremrangebyrank(f"feed:{fan}", 0, -501)     <i># keep the newest 500</i>
+
+    post("asha", 101)
+    post("chef_star", 102, famous=True)
+    post("asha", 103)
+
+    def read(user):
+        sources = [f"feed:{user}"] + [f"posts:{a}" for a in r.smembers(f"famous:followed_by:{user}")]
+        return r.zunion(sources, aggregate="MAX")[::-1][:20]
+
+    print("stored in ravi's feed :", r.zrange("feed:ravi", 0, -1, desc=True))
+    print("what ravi sees        :", read("ravi"))
+    print("what meena sees       :", read("meena"))
+
+
+EXPERIMENTS = [leaderboard, ties, missed_message, store_then_notify,
+               consumer_groups, riders_nearby, activity, feeds]
+
+
+if __name__ == "__main__":
+    pick = int(sys.argv[1]) if len(sys.argv) &gt; 1 else None
+    for number, experiment in enumerate(EXPERIMENTS, start=1):
+        if pick in (None, number):
+            print(f"\n=== {number}. {experiment.__doc__.strip().splitlines()[0]}")
+            r.flushdb()
+            experiment()
+</code></pre></details></div></section>
+<footer class="band" style="background:var(--field);color:#fff;padding-block:30px"><div class="in" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px"><span><strong>Shivank Agrawal</strong> · Future with Shivank</span><a href="../index.html" style="color:#fff">All lessons</a></div></footer>
+<script>
+{
+const $=i=>document.getElementById(i),fmt=n=>Math.round(n).toLocaleString('en-IN'),H=(i,h)=>{$(i).innerHTML=h},say=(i,t)=>{$(i).textContent=t};
+const bar=(l,w,t,c)=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:10px"><span>${l}</span><strong>${t}</strong></div><div style="height:20px;background:var(--soft);border-radius:6px;overflow:hidden"><div style="height:100%;width:${Math.min(100,Math.max(.5,w))}%;background:var(--${c||'or'})"></div></div></div>`;
+const big=(l,v)=>`<div>${l}<span class="big">${v}</span></div>`,two=a=>`<div class="two">${a.join('')}</div>`,chips=(a,c='')=>a.map(x=>`<span class="chip ${c}">${x}</span>`).join('');
+const bytes=b=>b<1e3?Math.round(b)+' B':b<1e6?(b/1e3).toFixed(1)+' KB':b<1e9?(b/1e6).toFixed(1)+' MB':b<1e12?(b/1e9).toFixed(1)+' GB':(b/1e12).toFixed(1)+' TB';
+const btns=(box,names,f,start=0)=>{const go=i=>{[...$(box).children].forEach((b,j)=>b.classList.toggle('on',i==j));f(i)};names.forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>go(i);$(box).append(b)});go(start)};
+// sliders -> result
+const calc=(id,title,S,f,note)=>{H(id,`<h3>${title}</h3><div class="two">${S.map(s=>`<div><label for="${id}${s[0]}">${s[1]}: <strong id="${id}${s[0]}v"></strong></label><input type="range" id="${id}${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}" value="${s[5]}"></div>`).join('')}</div><div id="${id}o"></div>${note?`<p style="font-size:15px;margin:.8em 0 0">${note}</p>`:''}`);const run=()=>{const v={};S.forEach(s=>{v[s[0]]=+$(id+s[0]).value;$(id+s[0]+'v').textContent=(s[7]?s[7](v[s[0]]):fmtn(v[s[0]]))+(s[6]||'')});H(id+'o',f(v))};S.forEach(s=>$(id+s[0]).addEventListener('input',run));run()},fmtn=x=>x%1?String(x):x.toLocaleString('en-IN');
+const S=t=>`<p class="say">${t}</p>`;
+// picker
+const choose=(id,title,O)=>{H(id,`<h3>${title}</h3><div class="row" id="${id}b"></div><div id="${id}o"></div>`);btns(id+'b',O.map(o=>o[0]),i=>H(id+'o',O[i][1]))};
+// step-by-step message diagram: tabs = [[name, actors, [[from,to,label,say,kind]...]]...]
+const seq=(id,title,tabs)=>{H(id,`<h3>${title}</h3>${tabs.length>1?`<div class="row" id="${id}t"></div>`:''}<div class="scroll sq" id="${id}g"></div><div class="row"><button class="go" id="${id}n"></button><button id="${id}a">Show all</button></div><p class="say" id="${id}s" aria-live="polite"></p>`);let T=tabs[0],k=0;
+const draw=()=>{const A=T[1],W=760,g=W/A.length,X=i=>g*(i+.5),h=74+T[2].length*46,c={bad:'var(--red)',ok:'var(--teal)'};let o=A.map((a,i)=>`<path d="M${X(i)} 46V${h}" stroke="var(--line)" stroke-width="2"/><rect x="${X(i)-g*.44}" y="4" width="${g*.88}" height="40" rx="9" fill="var(--field)"/><text x="${X(i)}" y="30" text-anchor="middle" style="fill:#fff" font-size="16" font-weight="700">${a}</text>`).join('');T[2].slice(0,k).forEach((s,j)=>{const y=82+j*46,a=X(s[0]),b=X(s[1]),q=c[s[4]]||'var(--or)',now=j==k-1;if(s[0]==s[1])o+=`<rect x="${a-g*.46}" y="${y-22}" width="${g*.92}" height="32" rx="8" fill="${s[4]=='bad'?'var(--rsoft)':s[4]=='ok'?'var(--tsoft)':'var(--soft)'}" stroke="${q}" stroke-width="${now?3:1.5}"/><text x="${a}" y="${y-1}" text-anchor="middle" font-size="14" font-weight="600">${s[2]}</text>`;else{const d=b>a?1:-1;o+=`<path d="M${a} ${y}H${b-d*10}" stroke="${q}" stroke-width="${now?4:2.5}"/><path d="M${b-d*2} ${y}l${-d*13}-7v14z" fill="${q}"/><text x="${(a+b)/2}" y="${y-8}" text-anchor="middle" font-size="14" font-weight="600" paint-order="stroke" stroke="var(--bg)" stroke-width="5">${s[2]}</text>`}});H(id+'g',`<svg viewBox="0 0 ${W} ${h}" style="min-width:660px" role="img" aria-label="${title}">${o}</svg>`);const all=k>=T[2].length;say(id+'s',(all?'':`Step ${k} of ${T[2].length}: `)+T[2][k-1][3]);say(id+'n',all?'Play step by step':'Next step');$(id+'a').disabled=all};
+$(id+'n').onclick=()=>{k=k>=T[2].length?1:k+1;draw()};$(id+'a').onclick=()=>{k=T[2].length;draw()};if(tabs.length>1)btns(id+'t',tabs.map(t=>t[0]),i=>{T=tabs[i];k=T[2].length;draw()});else{k=T[2].length;draw()}};
+// quiz: first option is correct; options are shown in alphabetical order
+const quiz=(id,Q)=>{H(id,`<p id="${id}n"></p><p id="${id}q" style="font-size:20px;font-weight:600"></p><div id="${id}o" style="display:grid;gap:10px"></div><p class="say" id="${id}s" aria-live="polite"></p><button id="${id}x">Next</button>`);let i=0,sc=0,done;const show=()=>{const x=Q[i];done=0;say(id+'q',x[0]);say(id+'s','Choose an answer.');say(id+'n',`Question ${i+1} of ${Q.length}`);H(id+'o','');x[1].map((t,j)=>[t,j]).sort((a,b)=>a[0]<b[0]?-1:1).forEach(([t,j])=>{const b=document.createElement('button');b.textContent=t;b.style.textAlign='left';b.onclick=()=>{if(!done&&!j)sc++;done=1;say(id+'s',(j?'Not quite. ':'Correct. ')+x[2]+(i==Q.length-1?` You got ${sc} of ${Q.length}.`:''))};$(id+'o').append(b)});say(id+'x',i==Q.length-1?'Start again':'Next')};$(id+'x').onclick=()=>{i=(i+1)%Q.length;if(!i)sc=0;show()};show()};
+const copyBtn=()=>{const c=$('copy');if(c)c.onclick=async()=>{try{await navigator.clipboard.writeText($('full').textContent);say('copied','Copied')}catch{$('full').parentElement.open=true;say('copied','Copy was blocked. Select the code below.')}}};copyBtn();
+
+{let B={Meena:52,Ravi:48,John:47,Zoya:45,Asha:41};const N=Object.keys(B);H('lb',`<div style="position:relative;height:230px">${N.map(n=>`<div id="lb_${n}" style="position:absolute;left:0;right:0;height:40px;transition:top .5s;display:grid;grid-template-columns:2em 4em minmax(0,1fr) 2.4em;gap:8px;align-items:center"><strong></strong><span>${n}</span><span style="background:#ffd9c2;border-radius:8px;height:26px"><span style="display:block;height:26px;border-radius:8px;background:#d9480f;transition:width .5s"></span></span><strong style="text-align:right"></strong></div>`).join('')}</div>`);const d=()=>{const o=N.slice().sort((a,b)=>B[b]-B[a]),m=B[o[0]];o.forEach((n,i)=>{const e=$('lb_'+n),c=e.children;e.style.top=i*46+'px';c[0].textContent=i+1;c[2].firstChild.style.width=B[n]/m*100+'%';c[3].textContent=B[n]})};$('lb1').onclick=()=>{B.Ravi++;d()};$('lb2').onclick=()=>{N.forEach(n=>B[n]+=Math.floor(Math.random()*5));d()};d()}
+calc('tie','Who wins the tie?',[['a','Asha reached 50 at minute',1,60,1,40],['r','Ravi reached 50 at minute',1,60,1,12],['p','Asha’s points',49,51,1,50]],v=>{const s=(p,m)=>p*100+(60-m),A=s(v.p,v.a),R_=s(50,v.r),w=A==R_?'A real tie. Redis then uses the name.':A>R_?'Asha is first.':'Ravi is first.';return two([big(`Asha: ${v.p} × 100 + (60 − ${v.a})`,fmt(A)),big(`Ravi: 50 × 100 + (60 − ${v.r})`,fmt(R_))])+S(w+(v.p!=50?' One more point always beats time, because points are in the big part.':' Same points, so the earlier one wins.'))},'Small numbers here to show the idea. The real code uses seconds.');
+choose('shd','Three ways to split a huge board',[['By name','<p>Each rider goes to one of ten servers by name. For the top 10, ask <strong>every</strong> server for its top 10 and merge.</p>'+chips(['server 1: top 10','server 2: top 10','… server 10: top 10'])+' → '+chips(['100 names, keep the best 10'],'t')+S('Updates spread well. Top 10 is easy. My exact rank needs one ZCOUNT on each server, added together.')],['By score','<p>Server A holds 0 to 999 points, B holds 1,000 to 4,999, C holds 5,000 and more.</p>'+chips(['A: 8 million riders','B: 1.9 million','C: 100,000'])+S('My rank = my place on my server + everyone on the servers above. But riders move between servers as they earn, and most of them crowd into one group.')],['Exact top, rough rest','<p>Keep an exact board for the best 10,000. For all others, count how many are in each score band.</p>'+chips(['top 10,000: exact'],'t')+chips(['0–99: 4.1 M','100–499: 3.2 M','500–999: 1.6 M'])+S('A rider with 300 points sees “top 60%”. It is tiny, quick and good enough for most people.')]]);
+seq('ws','“Your order is on the way”',[['Online',['Asha’s phone','Server 3','Redis','Server 8','Kitchen'],[[0,1,'open connection','Her phone stays connected to server 3.'],[1,2,'SUBSCRIBE order:77','Server 3 listens for her order.'],[4,3,'order 77: on the way','The kitchen tablet talks to server 8.'],[3,2,'PUBLISH order:77','Server 8 does not know where Asha is. It just shouts.'],[2,1,'on the way','Server 3 hears it.'],[1,0,'on the way','And her screen changes.','ok']]],['In a lift',['Asha’s phone','Server 3','Redis','Server 8','Kitchen'],[[0,0,'no signal','Asha is in a lift.','bad'],[3,2,'XADD log + PUBLISH','The server saves first, then shouts.'],[2,1,'on the way','Server 3 hears it, but the phone is gone.'],[0,1,'back! last seen: 5','Signal is back. The phone says what it saw last.'],[1,2,'XRANGE (5 +','Read everything after number 5.'],[2,0,'6: on the way','She missed nothing.','ok']]]]);
+{H('cg','<h3>Run a kitchen team</h3><div class="row" id="cgb"></div><div id="cgv"></div><p class="say" id="cgs"></p>');let s,n;const W=['Ravi','Meena'],d=t=>{H('cgv',`<p>Stream</p>${s.map(o=>`<span class="chip ${o.st=='done'?'t':o.st=='new'?'':'r'}">${o.n}${o.st=='done'?' ✓':o.w!==undefined?' '+W[o.w]:''}</span>`).join('')}<div class="two" style="margin-top:12px">${W.map((w,i)=>`<div><strong>${w}${dead[i]?' (crashed)':''}</strong><br>${s.filter(o=>o.st=='p'&&o.w==i).map(o=>`<span class="chip r">${o.n}</span>`).join('')||'nothing in hand'}</div>`).join('')}</div>`);say('cgs',t)};let dead;const init=()=>{s=[1,2,3,4].map(n=>({n,st:'new'}));n=4;dead=[0,0];d('White entries are new. Red ones are pending: taken, but not signed off.')};const take=i=>{if(dead[i])return d(W[i]+' has crashed and cannot take work.');const o=s.find(o=>o.st=='new');if(!o)return d('No new entries. XREADGROUP BLOCK would wait here.');o.st='p';o.w=i;d(`${W[i]} took ${o.n}. It is pending until XACK.`)};[['XADD an order',()=>{s.push({n:++n,st:'new'});d(`Order ${n} added.`)}],['Ravi takes one',()=>take(0)],['Meena takes one',()=>take(1)],['Meena: XACK',()=>{const o=s.find(o=>o.st=='p'&&o.w==1);if(!o)return d('Meena has nothing to sign.');o.st='done';d(`Order ${o.n} is signed off.`)}],['Ravi crashes',()=>{dead[0]=1;d('Ravi is gone. His red entries wait in the pending list.')}],['Meena: XAUTOCLAIM',()=>{const a=s.filter(o=>o.st=='p'&&o.w==0);if(!dead[0])return d('Ravi is still working. In real life the idle time protects him.');a.forEach(o=>o.w=1);d(a.length?`Meena took over ${a.map(o=>o.n).join(', ')}. Nothing is lost.`:'Ravi had nothing pending.')}],['Start again',init]].forEach(b=>{const e=document.createElement('button');e.textContent=b[0];e.onclick=b[1];$('cgb').append(e)});init();take(0);take(1)}
+{H('nb','<h3>Find a rider</h3><div class="two"><svg id="nbv" viewBox="0 0 340 340" style="width:100%;max-width:380px" role="img" aria-label="City map with riders"></svg><div><label for="nbr">Search radius: <strong id="nbrv"></strong></label><input type="range" id="nbr" min="1" max="6" value="3"><div class="row"><input type="checkbox" id="nbo" checked style="width:24px;height:24px"><label for="nbo">Only seen in the last 30 seconds</label></div><p class="say" id="nbs"></p></div></div>');const R=[['John',12,-10,300],['Ravi',45,20,5],['Meena',-60,50,2],['Zoya',-30,-95,18],['Imran',110,-60,9],['Lata',-130,-40,700],['Dev',90,120,12]];const d=()=>{const k=+$('nbr').value,on=$('nbo').checked,q=k*26;say('nbrv',k+' km');const ok=R.map(r=>[...r,Math.hypot(r[1],r[2])]).map(r=>[...r,r[4]<=q&&(!on||r[3]<=30)]);$('nbv').innerHTML=`<rect width="340" height="340" rx="14" fill="var(--soft)"/><g stroke="var(--line)" stroke-width="7">${[50,130,220,300].map(a=>`<path d="M${a} 0V340M0 ${a}H340"/>`).join('')}</g><circle cx="170" cy="170" r="${q}" fill="var(--teal)" opacity=".18" stroke="var(--teal)" stroke-width="3"/><path d="M170 158l11 10v13h-22v-13z" fill="var(--teal)"/>${ok.map(r=>`<circle cx="${170+r[1]}" cy="${170+r[2]}" r="8" fill="${r[5]?'var(--or)':r[3]>30?'var(--mute)':'var(--bg)'}" stroke="var(--or)" stroke-width="2"/><text x="${170+r[1]}" y="${170+r[2]-13}" text-anchor="middle" font-size="13" font-weight="700">${r[0]}</text>`).join('')}`;const f=ok.filter(r=>r[5]).sort((a,b)=>a[4]-b[4]);say('nbs',f.length?`Nearest first: ${f.map(r=>`${r[0]} (${(r[4]/26).toFixed(1)} km)`).join(', ')}.${!on&&f.some(r=>r[3]>30)?' Careful: a grey rider’s phone is off. The order would wait for nobody.':''}`:'Nobody here. Search wider.')};$('nbr').oninput=d;$('nbo').onchange=d;d()}
+{H('act','<h3>Who came back?</h3><p>Click to change who opened the app. Users 1 to 8.</p><div id="acv"></div><div id="aco"></div>');const D=['Mon','Tue','Wed','Thu'],m=[[1,1,1,0,1,0,1,0],[0,1,1,0,1,0,0,1],[0,1,0,1,1,0,0,0],[0,1,0,0,1,1,0,0]],c=a=>a.reduce((x,y)=>x+y);const d=()=>{H('acv',m.map((r,i)=>`<div style="display:grid;grid-template-columns:3em repeat(8,minmax(0,1fr)) 2em;gap:4px;align-items:center;margin:4px 0"><span>${D[i]}</span>${r.map((b,j)=>`<button data-r="${i}" data-j="${j}" aria-label="${D[i]} user ${j+1} ${b?'yes':'no'}" style="padding:0;${b?'background:var(--field);color:#fff':''}">${j+1}</button>`).join('')}<strong>${c(r)}</strong></div>`).join(''));const any=c(m[0].map((_,j)=>m.some(r=>r[j])?1:0)),k=c(m[0]);let st=0;for(let i=3;i>=0&&m[i][1];i--)st++;H('aco',two([big('Different people in 4 days',any),big('Adding the days gives',c(m.map(c))),big('User 2 streak',st+(st==1?' day':' days'))])+'<p style="margin:.8em 0 0"><strong>Of Monday’s people, how many came back?</strong></p>'+[1,2,3].map(i=>{const b=c(m[0].map((x,j)=>x&m[i][j]));return bar(D[i],k?b/k*100:0,`${b} of ${k}`)}).join(''))};$('acv').onclick=e=>{const t=e.target.dataset;if(t.r){m[t.r][t.j]^=1;d()}};d()}
+calc('fd','Push or pull?',[['f','Followers of the author',0,7,.1,2.5,'',x=>fmt(10**x)],['p','Posts a day by this author',1,20,1,2],['r','Times a follower opens the app each day',1,30,1,10],['g','People each follower follows',10,1000,10,300]],v=>{const F=10**v.f,push=F*v.p,pull=F*v.r,x=Math.max(push,pull);return bar('Push: feed writes a day for this author',push/x*100,fmt(push))+bar('Pull: extra look-ups a day for this author',pull/x*100,fmt(pull),'teal')+S(`One post means ${fmt(F)} writes at once: about ${F/50000<1?'under a second':F/50000<120?Math.round(F/50000)+' seconds':Math.round(F/3e6)+' minutes'} at 50,000 writes a second. `+(F>=1e5?'Too heavy. Treat this author as famous and pull.':'Push is fine. With pure pull, each app open would look in '+v.g+' places.'))});
+calc('fmem','Memory for all feeds',[['u','Active users',1,200,1,20,' million'],['n','Posts kept per user',50,1000,50,500]],v=>{const b=v.u*1e6*v.n*75;return two([big('Total entries',fmt(v.u*v.n/1000)+' billion'),big('Memory, about',bytes(b))])+S('A large sorted set costs about 75 bytes per entry. A plain list of IDs needs far less (about 10 to 18), if you don’t need scores.')});
+quiz('qz',[['Show “typing…” in a chat.',['Pub/Sub','A stream with a consumer group','A leaderboard'],'If it is missed, nobody cares.'],['Send a receipt email for every order.',['A stream with a consumer group','Pub/Sub','A HyperLogLog'],'It must be done, even if a worker crashes.'],['Three daily counts are 4, 3 and 3. How many different people came?',['You must merge the days to know','10','4'],'The same people may come on several days.'],['Two riders reached 50 points. The earlier one should win. What do you do?',['Put the time inside the score','Name the riders by time','Use a set'],'High part points, low part time.'],['A star with 20 million followers posts. What is wise?',['Let fans pull it when they open the app','Push to 20 million feeds','Don’t show it'],'One post must not cause 20 million writes.'],['A rider is on the map, but his phone is off. How do you know?',['Check a last-seen time','GEODIST','ZCARD'],'Geo stores places, not freshness.'],['A worker took a stream entry and died. Where is the entry?',['In the pending list','Deleted','In another stream'],'It waits there until someone claims it.']]);
+
+}
+</script></body></html>

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Choosing the right tool</title>
+<meta name="claude:search" content="A beginner lesson on when to use Redis and when not to: Redis or Memcached, streams or Kafka or SQS, Redis locks or database locks or etcd, and a one-page pattern guide. Readers answer questions in a chooser, run the seat-booking race, and use a searchable cheat sheet. Orange and white.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a120d);--ink:light-dark(#24150c,#f8ebe1);--mute:light-dark(#6b5548,#c9b1a1);--or:light-dark(#d9480f,#ff8a4c);--field:light-dark(#d9480f,#8f2f09);--soft:light-dark(#fff0e6,#2b1c13);--line:light-dark(#eccfbd,#513525);--teal:light-dark(#0b6e69,#5cc9c1);--tsoft:light-dark(#dff3f1,#12322f);--red:light-dark(#b3142c,#ff8c9b);--rsoft:light-dark(#ffe6e9,#3d161c);--code:#24150c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:64px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.12;margin:0 0 .5em;text-wrap:balance}h1{font-size:clamp(36px,6vw,52px)}h2{font-size:clamp(29px,4.4vw,40px)}h3{font-size:24px;margin-top:1.6em}
+p{margin:0 0 1em}p,li{max-width:70ch}li{margin-bottom:.45em}a{color:var(--or)}
+.band{padding:clamp(40px,6vw,76px) max(5vw,16px)}.in{max-width:1080px;margin:auto}.tint{background:var(--soft)}
+pre,.scroll{overflow-x:auto}pre{background:var(--code);color:#fbeee4;font:14px/1.6 "JetBrains Mono",monospace;padding:18px;border-radius:12px;margin:0 0 1em}code{font:.88em "JetBrains Mono",monospace;overflow-wrap:anywhere}pre code{font:inherit;overflow-wrap:normal}pre i{color:#ffb48a;font-style:normal}
+.out{background:#0c2b29;color:#d8f5f2}
+.note{border-radius:14px;padding:18px 20px;margin:1.3em 0}.note p:last-child{margin:0}.note b:first-child{display:block;font-size:18px;margin-bottom:4px}
+.ana{background:var(--soft)}.tint .ana{background:var(--bg)}.real{background:var(--tsoft)}.warn{background:var(--rsoft)}
+.sim{background:var(--bg);border:2px solid var(--or);border-radius:18px;padding:clamp(16px,3vw,28px);margin:1.6em 0}.sim h3{margin-top:0}
+button,select,input[type=number]{font:600 16px Manrope,sans-serif;min-height:44px;border-radius:10px;border:1.5px solid var(--or);background:var(--bg);color:var(--ink);padding:8px 15px;cursor:pointer}button:hover{background:var(--soft)}button.on,button.go{background:var(--field);color:#fff}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--or)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:.8em 0}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:22px}.big{font:600 clamp(28px,5vw,42px)/1.1 Fraunces,serif;color:var(--or);display:block}
+.say{min-height:3.4em;background:var(--soft);border-radius:10px;padding:12px 14px;margin:.8em 0 0}
+table{border-collapse:collapse;width:100%;font-size:15.5px;margin:0 0 1.2em}th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}th{color:var(--mute)}
+figure{margin:1.6em 0}figure svg{width:100%;min-width:660px;height:auto;display:block}figcaption{color:var(--mute);font-size:15px;margin-top:8px}svg text{font-family:Manrope,sans-serif;fill:var(--ink)}
+nav{background:var(--bg);border-bottom:1px solid var(--line);z-index:5}nav div{display:flex;gap:20px;padding:12px max(5vw,16px);overflow-x:auto}nav a{flex:none;text-decoration:none;color:var(--ink);font-weight:600;font-size:15px}@media(min-width:900px){nav{position:sticky;top:0}}
+details{border-bottom:1px solid var(--line);padding:12px 0}summary{cursor:pointer;font-weight:800;min-height:32px}details p{margin:.6em 0}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0 3px 7.5em}.stack td::before{content:attr(data-l);float:left;width:7em;margin-left:-7.5em;color:var(--mute);font-weight:600}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i++;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<style>header.h{background:var(--field);color:#fff}header.h .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:32px;align-items:center}header.h .by{font-weight:800}.pic{background:#fff4ec;color:#24150c;border-radius:20px;padding:18px}.pic svg{width:100%;height:auto;display:block}.pic svg text{fill:#24150c}.pic p{margin:.6em 0 0;font-size:15.5px}.pic button{background:#fff;color:#24150c;border-color:#d9480f}.pic button:hover{background:#ffd9c2}
+.sq svg{width:100%;height:auto;display:block}.chip{display:inline-block;background:var(--soft);border:1.5px solid var(--or);border-radius:8px;padding:6px 10px;margin:3px;font-weight:600;font-size:15px}.chip.t{background:var(--tsoft);border-color:var(--teal)}.chip.r{background:var(--rsoft);border-color:var(--red)}.grid{display:grid;gap:4px}</style></head><body>
+<header class="h band"><div class="in"><div><h1>Redis or something else?</h1><p>A good engineer knows a tool. A great one knows when to put it down. Here we compare Redis with its neighbours, fairly.</p><p>TiffinGo's team wants to use Redis for everything. You are the friend who asks, “are you sure?”</p><p class="by">Shivank Agrawal<br>Future with Shivank</p></div><div class="pic" id="pic"><h3 style="margin-top:0">Is Redis the right tool?</h3><div id="ck"></div></div></div></header>
+<nav aria-label="Sections"><div><a href="#mem">Memcached</a><a href="#msg">Messages</a><a href="#lock">Locks</a><a href="#notredis">When not</a><a href="#sheet">Cheat sheet</a><a href="#practice">Practice</a></div></nav>
+<section class="band" id="mem" style="--figbg:var(--bg)"><div class="in"><h2>Redis or Memcached?</h2><p>Memcached is an older, simpler cache. It stores a value under a name. That is nearly all it does, and it does it very well.</p><div class="note ana"><b>Knife or kitchen set</b><p>Memcached is one very sharp knife. Redis is a full kitchen set. If you only cut vegetables all day, the knife is perfect.</p></div><table class="stack"><thead><tr><th></th><th>Memcached</th><th>Redis</th></tr></thead><tbody><tr><td>Data types</td><td>Only plain values</td><td>15 and more</td></tr><tr><td>Workers</td><td>Many threads run commands</td><td>One thread runs commands, helpers do network work</td></tr><tr><td>Value size</td><td>1 MB by default</td><td>Up to 512 MB (keep it small!)</td></tr><tr><td>Save to disk</td><td>No (a warm restart is possible)</td><td>Yes, RDB and AOF</td></tr><tr><td>Copies and takeover</td><td>Not built in</td><td>Yes</td></tr><tr><td>Splitting data</td><td>The client does it</td><td>Redis Cluster</td></tr><tr><td>Safe updates</td><td><code>incr</code>, <code>cas</code></td><td>Many commands, scripts, transactions</td></tr><tr><td>Memory</td><td>Fixed-size boxes, very steady</td><td>Flexible, may leave gaps</td></tr></tbody></table><p><strong>Choose Memcached</strong> when you need only a simple, large cache of small values, want to use all cores of one machine, and already know it well. <strong>Choose Redis</strong> when you need anything more: counters, lists, timers on fields, saving, copies.</p><p>Speed is rarely the reason to choose. For small reads both are limited by the network.</p><h3>And Valkey?</h3><p>In 2024 Redis changed its licence, and the community made a copy of the last open version, called <strong>Valkey</strong>. It is managed by the Linux Foundation. Basic commands are the same, and several clouds offer it as the default. Redis 8 came back with an open-source licence option (AGPL). What to remember: newer commands differ. <code>DELEX</code> and <code>INCREX</code> are Redis only, and Valkey has its own extras. Check which one your cloud gives you.</p></div></section><section class="band tint" id="msg" style="--figbg:var(--soft)"><div class="in"><h2>Streams, Kafka or SQS?</h2><p>All three carry messages from one program to another. Their characters are different.</p><div class="note ana"><b>Three ways to send news</b><p><strong>SQS</strong> is a to-do box: take a note, do it, throw it away. <strong>Kafka</strong> is a library of bound newspapers: every issue is kept, and many people can read from any date. <strong>Redis Streams</strong> is a notebook on the counter: quick and handy, but it has only so many pages.</p></div><div class="sim" id="mq"></div><table class="stack"><thead><tr><th></th><th>Redis Streams</th><th>Kafka</th><th>Amazon SQS</th></tr></thead><tbody><tr><td>Lives in</td><td>RAM</td><td>Disk, on many servers</td><td>A service run by AWS</td></tr><tr><td>Keeps messages</td><td>Minutes to hours</td><td>Days to years</td><td>Up to 14 days, removed after work</td></tr><tr><td>Read again from the past</td><td>Yes, while it is there</td><td>Yes, its best skill</td><td>No</td></tr><tr><td>Order</td><td>In one stream</td><td>In one partition</td><td>Only in FIFO queues</td></tr><tr><td>Several teams</td><td>Groups</td><td>Groups</td><td>One queue for each team (with SNS)</td></tr><tr><td>Crashed worker</td><td>Another claims it</td><td>Its partition moves to another</td><td>Message appears again</td></tr><tr><td>Broken message</td><td>You build it</td><td>You build it</td><td>Dead-letter queue built in</td></tr><tr><td>Work for you</td><td>Small, if Redis is there</td><td>Most (or pay for a managed one)</td><td>Almost none</td></tr></tbody></table><h3>How workers share the load</h3><p>This surprises many people. In Redis and SQS, any free worker takes the next message. Add ten workers and you get ten times the hands. In a normal Kafka group, each <strong>partition</strong> belongs to one worker. With 6 partitions, a 7th worker sits idle. But order inside a partition is safe. (Kafka 4 also added “share groups”, which work more like a queue.)</p><figure><div class="scroll"><svg viewBox="0 0 900 290" role="img" aria-label="Left: a queue gives each message to any free worker. Right: each Kafka partition belongs to one worker, so the third one has nothing to do."><path d="M145 120L256 76" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M265.0 72.5L254.5 84.1L249.4 71.0Z" fill="var(--or)"/><path d="M145 145L255 145" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M265.0 145.0L251.0 152.0L251.0 138.0Z" fill="var(--or)"/><path d="M145 170L256 214" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M265.0 217.5L249.4 219.0L254.5 205.9Z" fill="var(--or)"/><path d="M655 69L735 57" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M745.0 55.4L732.2 64.4L730.1 50.6Z" fill="var(--or)"/><path d="M655 189L735 167" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M745.0 164.4L733.4 174.8L729.6 161.3Z" fill="var(--or)"/><rect x="20" y="110" width="120" height="70" rx="12" fill="var(--field)" stroke="var(--field)" stroke-width="2"/><text x="80.0" y="151" text-anchor="middle" font-size="16.5" font-weight="700" style="fill:#fff">Queue</text><rect x="270" y="15" width="130" height="60" rx="12" fill="var(--tsoft)" stroke="var(--teal)" stroke-width="2"/><text x="335.0" y="51" text-anchor="middle" font-size="16.5" font-weight="700" >Worker 1</text><rect x="270" y="115" width="130" height="60" rx="12" fill="var(--tsoft)" stroke="var(--teal)" stroke-width="2"/><text x="335.0" y="151" text-anchor="middle" font-size="16.5" font-weight="700" >Worker 2</text><rect x="270" y="215" width="130" height="60" rx="12" fill="var(--tsoft)" stroke="var(--teal)" stroke-width="2"/><text x="335.0" y="251" text-anchor="middle" font-size="16.5" font-weight="700" >Worker 3</text><rect x="510" y="50" width="140" height="60" rx="12" fill="var(--soft)" stroke="var(--or)" stroke-width="2"/><text x="580.0" y="86" text-anchor="middle" font-size="16.5" font-weight="700" >Partition 1</text><rect x="510" y="180" width="140" height="60" rx="12" fill="var(--soft)" stroke="var(--or)" stroke-width="2"/><text x="580.0" y="216" text-anchor="middle" font-size="16.5" font-weight="700" >Partition 2</text><rect x="750" y="15" width="130" height="60" rx="12" fill="var(--tsoft)" stroke="var(--teal)" stroke-width="2"/><text x="815.0" y="51" text-anchor="middle" font-size="16.5" font-weight="700" >Worker 1</text><rect x="750" y="115" width="130" height="60" rx="12" fill="var(--tsoft)" stroke="var(--teal)" stroke-width="2"/><text x="815.0" y="151" text-anchor="middle" font-size="16.5" font-weight="700" >Worker 2</text><rect x="750" y="215" width="130" height="60" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="815.0" y="240" text-anchor="middle" font-size="16.5" font-weight="700" >Worker 3</text><text x="815.0" y="262" text-anchor="middle" font-size="16.5" font-weight="500" >idle</text></svg></div><figcaption>Left: a queue gives each message to any free worker. Right: each Kafka partition belongs to one worker, so the third one has nothing to do.</figcaption></figure><h3>Which one can lose a message?</h3><pre><code>def three_ways_to_send():
+    """The reader was asleep. What does it find later?"""
+    r.xgroup_create("stream", "team", id="0", mkstream=True)
+    r.publish("channel", "order 77")
+    r.rpush("list", "order 77")
+    r.xadd("stream", {"order": 77})
+    late = r.pubsub()
+    late.subscribe("channel")
+    late.get_message(timeout=0.2)
+    print("Pub/Sub, late reader   :", late.get_message(timeout=0.2))
+    print("list, first reader     :", r.lpop("list"), "| second reader:", r.lpop("list"))
+    print("stream, team reader    :", r.xreadgroup("team", "a", {"stream": "&gt;"})[0][1][0][1])
+    print("stream, read it again  :", r.xrange("stream")[0][1])</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>Pub/Sub, late reader   : None
+list, first reader     : order 77 | second reader: None
+stream, team reader    : {'order': '77'}
+stream, read it again  : {'order': '77'}</code></pre><p>Pub/Sub forgot it. The list gave it once. The stream kept it for reading again.</p><p>For long-term safety, Kafka writes to several servers before saying OK (<code>acks=all</code>), and SQS stores copies in several data centres. A stream is as safe as your Redis: a takeover can lose the last moments.</p><div class="note real"><b>They work well together</b><p>A common design: Kafka keeps the full history of events for the whole company. Redis Streams passes quick jobs inside one service. SQS runs background jobs for teams that don't want to run servers.</p></div></div></section><section class="band" id="lock" style="--figbg:var(--bg)"><div class="in"><h2>Redis lock or database rule?</h2><p>One seat, two buyers. Let's try three ways. The first is a Redis lock that runs out while its owner is frozen.</p><div class="sim" id="sl"></div><p>Asha locks the seat for 0.1 seconds, and her server freezes for 0.2 seconds. Ravi comes in between.</p><pre><code>def redis_lock_alone():
+    """A lock that ran out while its owner was asleep"""
+    new_seat()
+
+    def book(user, freeze):
+        while not r.set("lock:A1", user, nx=True, px=100):
+            time.sleep(0.01)
+        seat = keep_open.execute("SELECT owner FROM seats WHERE id='A1'").fetchone()[0]
+        time.sleep(freeze)                             <i># asha's server freezes here</i>
+        if seat is None:
+            keep_open.execute("UPDATE seats SET owner=? WHERE id='A1'", (user,))
+            return f"{user}: booked!"
+        return f"{user}: sorry, taken"
+
+    with ThreadPoolExecutor(2) as pool:
+        first = pool.submit(book, "asha", 0.2)
+        time.sleep(0.02)
+        second = pool.submit(book, "ravi", 0)
+        print(second.result(), "|", first.result())
+    print("seat belongs to:", owner(), "&lt;- two people were told 'booked!'")</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>ravi: booked! | asha: booked!
+seat belongs to: asha &lt;- two people were told 'booked!'</code></pre><p>Both were told “booked!”. The lock worked exactly as designed. The design was wrong for this job.</p><h3>Let the database decide</h3><pre><code>def database_decides():
+    """Let the database check and change in one sentence"""
+    new_seat()
+
+    def book(user, freeze):
+        time.sleep(freeze)
+        done = keep_open.execute(
+            "UPDATE seats SET owner=? WHERE id='A1' AND owner IS NULL", (user,)).rowcount
+        return f"{user}: booked!" if done == 1 else f"{user}: sorry, taken"
+
+    print(book("ravi", 0), "|", book("asha", 0.2))
+    print("seat belongs to:", owner())</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>ravi: booked! | asha: sorry, taken
+seat belongs to: ravi</code></pre><p><code>WHERE … AND owner IS NULL</code> checks and changes in one sentence. The database allows only one winner. No lock, no timer, no hole.</p><h3>Or check the version</h3><p>Read the row with its version number. When saving, say “only if the version is still 0”. This is called <strong>optimistic locking</strong>: you go ahead hopefully, and check at the end.</p><pre><code>def version_check():
+    """Optimistic: go ahead, but check nobody was faster"""
+    new_seat()
+    seen = keep_open.execute("SELECT version FROM seats WHERE id='A1'").fetchone()[0]
+    print("asha and ravi both read version", seen)
+    for user in ("ravi", "asha"):
+        done = keep_open.execute(
+            "UPDATE seats SET owner=?, version=version+1 WHERE id='A1' AND version=?",
+            (user, seen)).rowcount
+        print(f"{user}: rows changed = {done}")</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>asha and ravi both read version 0
+ravi: rows changed = 1
+asha: rows changed = 0</code></pre><div class="sim" id="lt"></div><table class="stack"><thead><tr><th>Tool</th><th>Strong point</th><th>Weak point</th></tr></thead><tbody><tr><td>Redis lock</td><td>Very quick, works for any resource</td><td>Can fail in rare cases</td></tr><tr><td>Conditional <code>UPDATE</code></td><td>Simple and exact</td><td>Only for data in that database</td></tr><tr><td><code>SELECT … FOR UPDATE</code></td><td>Holds a row while you do several steps</td><td>Others wait; keep it short, beware of two people waiting for each other</td></tr><tr><td>Unique rule</td><td>“Only one booking per seat”, forever</td><td>Only fits “at most one”</td></tr><tr><td>Advisory lock (PostgreSQL)</td><td>A named lock without a table</td><td>Uses up a database connection</td></tr><tr><td>ZooKeeper, etcd</td><td>Majority agreement, numbered tickets</td><td>One more system to run, slower</td></tr></tbody></table><h3>When etcd or ZooKeeper?</h3><p>When a wrong “who is the leader?” breaks the whole system. They store each change on a majority of servers before saying yes, and give a growing number that you can use as a fencing token. Kubernetes keeps its own state in etcd. But they too use a time limit for owners. A frozen owner can still wake up late, so the protected place must still check the number.</p><div class="note warn"><b>A simple rule</b><p>If a double run only wastes work, use a Redis lock. If a double run costs money or damages data, let the place that stores the data decide.</p></div></div></section><section class="band tint" id="notredis" style="--figbg:var(--soft)"><div class="in"><h2>When Redis is the wrong answer</h2><div class="sim" id="no"></div><p>Ask five questions before you add it:</p><ol><li>Can I lose the last second of data? If never, it cannot be the only copy.</li><li>Does the active data fit in RAM, at a price I accept?</li><li>Do I look things up by name, or do I ask open questions?</li><li>Is the current database really too slow? Did I check its indexes?</li><li>Who gets the call at 3 am when it breaks?</li></ol><div class="note ana"><b>The small shop</b><p>If your shop has 20 customers a day, a second counter does not make it faster. It only gives you two places to clean. One database with a good index serves many apps for years.</p></div></div></section><section class="band" id="sheet" style="--figbg:var(--bg)"><div class="in"><h2>The one-page pattern guide</h2><p>Type a word, such as “count”, “lock” or “nearby”.</p><div class="sim" id="pg"></div></div></section><section class="band tint" id="practice" style="--figbg:var(--soft)"><div class="in"><h2>Practice</h2><div class="sim"><h3>Make the call</h3><div id="qz"></div></div><h3>Say it in an interview</h3><details><summary>Why choose Memcached over Redis?</summary><p>For a plain, large cache of small values where using all cores matters and you need no saving, copies or data types.</p></details><details><summary>Kafka or Redis Streams?</summary><p>Kafka for long history, very high volume and many teams. Streams for quick, short-lived work when Redis is already there.</p></details><details><summary>When is SQS best?</summary><p>Background jobs on AWS when you want no servers to run, built-in retries and a dead-letter queue, and don't need to read old messages.</p></details><details><summary>Can I use a Redis lock to sell a seat?</summary><p>Only as a first guard to reduce crowding. The final decision must be a conditional update or a unique rule in the database.</p></details><details><summary>What is optimistic locking?</summary><p>Read a version number, do the work, and save only if the version has not changed. If it has, start again. It is good when clashes are rare.</p></details><details><summary>Name three bad uses of Redis.</summary><p>The only copy of payments, large files or videos, and open questions that join many tables.</p></details><h3>Run the lab</h3><p>The code is in <code>labs/lab7.py</code>. It uses SQLite, which comes with Python, as the database.</p><div class="row"><button class="go" id="copy">Copy the full code</button><span id="copied" aria-live="polite"></span></div><details><summary>Show the full code</summary><pre id="full"><code>"""
+Redis course, Lesson 7: Choosing the right tool
+Shivank Agrawal - Future with Shivank
+
+HOW TO RUN
+  1. Start a practice Redis (this lab deletes everything in it):
+         docker run --rm -p 6399:6379 redis:8.10
+  2. pip install redis
+  3. python lab7.py        -&gt; runs every experiment
+     python lab7.py 3      -&gt; runs only experiment 3
+"""
+import sqlite3
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import redis
+
+r = redis.Redis(host="localhost", port=6399, decode_responses=True)
+FILE = "file:seats?mode=memory&amp;cache=shared"
+keep_open = sqlite3.connect(FILE, uri=True, check_same_thread=False)   <i># a real SQL database</i>
+
+
+def new_seat():
+    keep_open.executescript("""
+        DROP TABLE IF EXISTS seats;
+        CREATE TABLE seats(id TEXT PRIMARY KEY, owner TEXT, version INT);
+        INSERT INTO seats VALUES ('A1', NULL, 0);""")
+    r.flushdb()
+
+
+def owner():
+    return keep_open.execute("SELECT owner FROM seats WHERE id='A1'").fetchone()[0]
+
+
+def redis_lock_alone():
+    """A lock that ran out while its owner was asleep"""
+    new_seat()
+
+    def book(user, freeze):
+        while not r.set("lock:A1", user, nx=True, px=100):
+            time.sleep(0.01)
+        seat = keep_open.execute("SELECT owner FROM seats WHERE id='A1'").fetchone()[0]
+        time.sleep(freeze)                             <i># asha's server freezes here</i>
+        if seat is None:
+            keep_open.execute("UPDATE seats SET owner=? WHERE id='A1'", (user,))
+            return f"{user}: booked!"
+        return f"{user}: sorry, taken"
+
+    with ThreadPoolExecutor(2) as pool:
+        first = pool.submit(book, "asha", 0.2)
+        time.sleep(0.02)
+        second = pool.submit(book, "ravi", 0)
+        print(second.result(), "|", first.result())
+    print("seat belongs to:", owner(), "&lt;- two people were told 'booked!'")
+
+
+def database_decides():
+    """Let the database check and change in one sentence"""
+    new_seat()
+
+    def book(user, freeze):
+        time.sleep(freeze)
+        done = keep_open.execute(
+            "UPDATE seats SET owner=? WHERE id='A1' AND owner IS NULL", (user,)).rowcount
+        return f"{user}: booked!" if done == 1 else f"{user}: sorry, taken"
+
+    print(book("ravi", 0), "|", book("asha", 0.2))
+    print("seat belongs to:", owner())
+
+
+def version_check():
+    """Optimistic: go ahead, but check nobody was faster"""
+    new_seat()
+    seen = keep_open.execute("SELECT version FROM seats WHERE id='A1'").fetchone()[0]
+    print("asha and ravi both read version", seen)
+    for user in ("ravi", "asha"):
+        done = keep_open.execute(
+            "UPDATE seats SET owner=?, version=version+1 WHERE id='A1' AND version=?",
+            (user, seen)).rowcount
+        print(f"{user}: rows changed = {done}")
+
+
+def three_ways_to_send():
+    """The reader was asleep. What does it find later?"""
+    r.xgroup_create("stream", "team", id="0", mkstream=True)
+    r.publish("channel", "order 77")
+    r.rpush("list", "order 77")
+    r.xadd("stream", {"order": 77})
+    late = r.pubsub()
+    late.subscribe("channel")
+    late.get_message(timeout=0.2)
+    print("Pub/Sub, late reader   :", late.get_message(timeout=0.2))
+    print("list, first reader     :", r.lpop("list"), "| second reader:", r.lpop("list"))
+    print("stream, team reader    :", r.xreadgroup("team", "a", {"stream": "&gt;"})[0][1][0][1])
+    print("stream, read it again  :", r.xrange("stream")[0][1])
+
+
+EXPERIMENTS = [redis_lock_alone, database_decides, version_check, three_ways_to_send]
+
+
+if __name__ == "__main__":
+    pick = int(sys.argv[1]) if len(sys.argv) &gt; 1 else None
+    for number, experiment in enumerate(EXPERIMENTS, start=1):
+        if pick in (None, number):
+            print(f"\n=== {number}. {experiment.__doc__.strip().splitlines()[0]}")
+            r.flushdb()
+            experiment()
+</code></pre></details></div></section>
+<footer class="band" style="background:var(--field);color:#fff;padding-block:30px"><div class="in" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px"><span><strong>Shivank Agrawal</strong> · Future with Shivank</span><a href="../index.html" style="color:#fff">All lessons</a></div></footer>
+<script>
+{
+const $=i=>document.getElementById(i),fmt=n=>Math.round(n).toLocaleString('en-IN'),H=(i,h)=>{$(i).innerHTML=h},say=(i,t)=>{$(i).textContent=t};
+const bar=(l,w,t,c)=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:10px"><span>${l}</span><strong>${t}</strong></div><div style="height:20px;background:var(--soft);border-radius:6px;overflow:hidden"><div style="height:100%;width:${Math.min(100,Math.max(.5,w))}%;background:var(--${c||'or'})"></div></div></div>`;
+const big=(l,v)=>`<div>${l}<span class="big">${v}</span></div>`,two=a=>`<div class="two">${a.join('')}</div>`,chips=(a,c='')=>a.map(x=>`<span class="chip ${c}">${x}</span>`).join('');
+const bytes=b=>b<1e3?Math.round(b)+' B':b<1e6?(b/1e3).toFixed(1)+' KB':b<1e9?(b/1e6).toFixed(1)+' MB':b<1e12?(b/1e9).toFixed(1)+' GB':(b/1e12).toFixed(1)+' TB';
+const btns=(box,names,f,start=0)=>{const go=i=>{[...$(box).children].forEach((b,j)=>b.classList.toggle('on',i==j));f(i)};names.forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>go(i);$(box).append(b)});go(start)};
+// sliders -> result
+const calc=(id,title,S,f,note)=>{H(id,`<h3>${title}</h3><div class="two">${S.map(s=>`<div><label for="${id}${s[0]}">${s[1]}: <strong id="${id}${s[0]}v"></strong></label><input type="range" id="${id}${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}" value="${s[5]}"></div>`).join('')}</div><div id="${id}o"></div>${note?`<p style="font-size:15px;margin:.8em 0 0">${note}</p>`:''}`);const run=()=>{const v={};S.forEach(s=>{v[s[0]]=+$(id+s[0]).value;$(id+s[0]+'v').textContent=(s[7]?s[7](v[s[0]]):fmtn(v[s[0]]))+(s[6]||'')});H(id+'o',f(v))};S.forEach(s=>$(id+s[0]).addEventListener('input',run));run()},fmtn=x=>x%1?String(x):x.toLocaleString('en-IN');
+const S=t=>`<p class="say">${t}</p>`;
+// picker
+const choose=(id,title,O)=>{H(id,`<h3>${title}</h3><div class="row" id="${id}b"></div><div id="${id}o"></div>`);btns(id+'b',O.map(o=>o[0]),i=>H(id+'o',O[i][1]))};
+// step-by-step message diagram: tabs = [[name, actors, [[from,to,label,say,kind]...]]...]
+const seq=(id,title,tabs)=>{H(id,`<h3>${title}</h3>${tabs.length>1?`<div class="row" id="${id}t"></div>`:''}<div class="scroll sq" id="${id}g"></div><div class="row"><button class="go" id="${id}n"></button><button id="${id}a">Show all</button></div><p class="say" id="${id}s" aria-live="polite"></p>`);let T=tabs[0],k=0;
+const draw=()=>{const A=T[1],W=760,g=W/A.length,X=i=>g*(i+.5),h=74+T[2].length*46,c={bad:'var(--red)',ok:'var(--teal)'};let o=A.map((a,i)=>`<path d="M${X(i)} 46V${h}" stroke="var(--line)" stroke-width="2"/><rect x="${X(i)-g*.44}" y="4" width="${g*.88}" height="40" rx="9" fill="var(--field)"/><text x="${X(i)}" y="30" text-anchor="middle" style="fill:#fff" font-size="16" font-weight="700">${a}</text>`).join('');T[2].slice(0,k).forEach((s,j)=>{const y=82+j*46,a=X(s[0]),b=X(s[1]),q=c[s[4]]||'var(--or)',now=j==k-1;if(s[0]==s[1])o+=`<rect x="${a-g*.46}" y="${y-22}" width="${g*.92}" height="32" rx="8" fill="${s[4]=='bad'?'var(--rsoft)':s[4]=='ok'?'var(--tsoft)':'var(--soft)'}" stroke="${q}" stroke-width="${now?3:1.5}"/><text x="${a}" y="${y-1}" text-anchor="middle" font-size="14" font-weight="600">${s[2]}</text>`;else{const d=b>a?1:-1;o+=`<path d="M${a} ${y}H${b-d*10}" stroke="${q}" stroke-width="${now?4:2.5}"/><path d="M${b-d*2} ${y}l${-d*13}-7v14z" fill="${q}"/><text x="${(a+b)/2}" y="${y-8}" text-anchor="middle" font-size="14" font-weight="600" paint-order="stroke" stroke="var(--bg)" stroke-width="5">${s[2]}</text>`}});H(id+'g',`<svg viewBox="0 0 ${W} ${h}" style="min-width:660px" role="img" aria-label="${title}">${o}</svg>`);const all=k>=T[2].length;say(id+'s',(all?'':`Step ${k} of ${T[2].length}: `)+T[2][k-1][3]);say(id+'n',all?'Play step by step':'Next step');$(id+'a').disabled=all};
+$(id+'n').onclick=()=>{k=k>=T[2].length?1:k+1;draw()};$(id+'a').onclick=()=>{k=T[2].length;draw()};if(tabs.length>1)btns(id+'t',tabs.map(t=>t[0]),i=>{T=tabs[i];k=T[2].length;draw()});else{k=T[2].length;draw()}};
+// quiz: first option is correct; options are shown in alphabetical order
+const quiz=(id,Q)=>{H(id,`<p id="${id}n"></p><p id="${id}q" style="font-size:20px;font-weight:600"></p><div id="${id}o" style="display:grid;gap:10px"></div><p class="say" id="${id}s" aria-live="polite"></p><button id="${id}x">Next</button>`);let i=0,sc=0,done;const show=()=>{const x=Q[i];done=0;say(id+'q',x[0]);say(id+'s','Choose an answer.');say(id+'n',`Question ${i+1} of ${Q.length}`);H(id+'o','');x[1].map((t,j)=>[t,j]).sort((a,b)=>a[0]<b[0]?-1:1).forEach(([t,j])=>{const b=document.createElement('button');b.textContent=t;b.style.textAlign='left';b.onclick=()=>{if(!done&&!j)sc++;done=1;say(id+'s',(j?'Not quite. ':'Correct. ')+x[2]+(i==Q.length-1?` You got ${sc} of ${Q.length}.`:''))};$(id+'o').append(b)});say(id+'x',i==Q.length-1?'Start again':'Next')};$(id+'x').onclick=()=>{i=(i+1)%Q.length;if(!i)sc=0;show()};show()};
+const copyBtn=()=>{const c=$('copy');if(c)c.onclick=async()=>{try{await navigator.clipboard.writeText($('full').textContent);say('copied','Copied')}catch{$('full').parentElement.open=true;say('copied','Copy was blocked. Select the code below.')}}};copyBtn();
+
+{const Q=[['May the last second of data be lost in a crash?','no','Then Redis must not be the only copy. Keep the truth in a database, and use Redis beside it.'],['Does the data you use every day fit in RAM?','no','Too big. Use a disk database, and cache only the popular part in Redis.'],['Do you look things up by a name or an ID?','no','For open questions and joins, use SQL or a search engine.'],['Do many servers need the same fast answer?','no','Then a small cache inside your app may be enough. No new server needed.']];let i=0;const d=()=>{if(i>=Q.length)return H('ck','<p style="font-size:19px;font-weight:800">Yes, Redis fits well.</p><p>Pick the shelf from the cheat sheet below.</p><button id="ckr">Start again</button>'),void($('ckr').onclick=()=>{i=0;d()});H('ck',`<p style="font-size:15px;margin:0">Question ${i+1} of ${Q.length}</p><p style="font-size:20px;font-weight:700;min-height:3.2em">${Q[i][0]}</p><div class="row"><button id="cky">Yes</button><button id="ckn">No</button></div><p id="cka" style="min-height:4.8em"></p>`);$('cky').onclick=()=>{i++;d()};$('ckn').onclick=()=>say('cka',Q[i][2])};d()}
+{H('mq','<h3>What do you need?</h3><div id="mqq"></div><div id="mqo"></div>');const Q=[['Read last month’s messages again',[0,3,-3]],['More than 200,000 messages a second',[-1,3,1]],['No servers to manage',[-1,-1,3]],['Redis is already running, jobs are short',[3,-1,0]],['Answer within a few milliseconds',[3,1,-1]],['Many teams read the same events',[1,3,-1]],['Each job is done once and forgotten',[1,-1,2]],['Strict order for each customer',[1,2,1]]],on=new Set([3,4]);H('mqq',Q.map((q,i)=>`<div class="row" style="margin:.3em 0"><input type="checkbox" id="mq${i}" ${on.has(i)?'checked':''} style="width:24px;height:24px"><label for="mq${i}">${q[0]}</label></div>`).join(''));const d=()=>{const s=[0,0,0];Q.forEach((q,i)=>$('mq'+i).checked&&q[1].forEach((x,j)=>s[j]+=x));const N=['Redis Streams','Kafka','SQS'],m=Math.max(...s,1),w=s.indexOf(Math.max(...s));H('mqo',N.map((n,i)=>bar(n,Math.max(0,s[i])/m*100,s[i],i==w?'teal':'or')).join('')+S(s.every(x=>!x)?'Tick what matters to you.':`${N[w]} fits best for these needs. The points are a rough guide to start a discussion, not a law.`))};Q.forEach((_,i)=>$('mq'+i).onchange=d);d()}
+seq('sl','Seat A1, two buyers',[['Redis lock',['Asha’s server','Redis lock','Ravi’s server','Database'],[[0,1,'lock A1 (0.1 s) OK','Asha’s server gets the lock.'],[0,3,'is A1 free? yes','It checks the seat.'],[0,0,'frozen 0.2 s','Then it freezes.','bad'],[2,1,'lock A1 OK','The lock ran out, so Ravi’s server gets it.'],[2,3,'free? yes → ravi','Ravi has the seat.'],[0,3,'owner = asha','Asha’s server wakes up and writes over it.','bad'],[3,3,'two “booked!”','Two customers, one seat.','bad']]],['Database decides',['Asha’s server','Redis lock','Ravi’s server','Database'],[[0,0,'frozen 0.2 s','Asha’s server freezes again.','bad'],[2,3,'UPDATE if free','Ravi’s server checks and writes in one sentence.'],[3,2,'1 row changed','He has the seat.','ok'],[0,3,'UPDATE if free','Asha’s server wakes up and tries the same.'],[3,0,'0 rows changed','The seat is not free. It tells her “sorry”.','ok']]]]);
+choose('lt','What are you protecting?',[['Nightly report',S('Two runs only waste time. <strong>A Redis lock</strong> with a TTL is enough.')],['Cinema seat',S('Money and angry customers. Use a <strong>conditional UPDATE</strong> or a <strong>unique rule</strong> on (show, seat). A Redis hold of 8 minutes is nice for the screen, but the database decides.')],['Money transfer',S('Two rows must change together. Use a <strong>database transaction</strong> with SELECT … FOR UPDATE, and always lock the smaller account number first so nobody waits in a circle.')],['Editing a menu',S('Clashes are rare, and people take minutes. Use a <strong>version check</strong>. If someone else saved first, show both versions.')],['Leader of a storage system',S('A wrong leader destroys data. Use <strong>etcd or ZooKeeper</strong>, and check the number at the storage.')],['Rebuild a cached menu',S('A double rebuild is harmless. <strong>A Redis lock</strong> for a few seconds.')]]);
+choose('no','Tempting, but no',[['Videos and photos',S('One 50 MB video costs as much RAM as 500,000 small keys, and blocks others while it travels. Keep files in object storage such as S3, and only the link in Redis.')],['Payment records',S('A crash or takeover can lose the last moment. Regulators won’t accept “about one second”. Use a relational database.')],['“Orders above ₹500 from Pune last week by age group”',S('This is an open question over many tables. Use SQL or a data warehouse. Redis Search helps with simple filters, not with joins.')],['5 TB that is rarely read',S('RAM costs many times more than disk. Keep it on disk, and cache the few popular items.')],['History for ten years',S('Streams live in RAM. Use Kafka with cheap storage, or files in a data lake.')],['A tiny app with 50 users',S('One database answers in a few milliseconds. A cache adds a second truth and one more thing to run. Come back when you have measured a problem.')]]);
+{const P=[['Cache a page','String + TTL','SET … EX, DEL on change','Stampede, old copies'],['Login session','Hash + TTL','HSET, EXPIRE','Eviction logs people out'],['Count views or likes','String','INCR','Retry may count twice'],['Limit requests','String or hash','INCR + EXPIRE, or a Lua token bucket','Burst at the minute edge'],['Lock, one at a time','String','SET NX PX, release by token','Not safe alone for money'],['Pay once, safe retry','String','SET key NX EX','Crash in the middle'],['Background jobs, simple queue','List','LPUSH, BLMOVE','Lost jobs without a “doing” list'],['Jobs with sign-off','Stream','XADD, XREADGROUP, XACK','Trim it'],['Do it later, schedule','Sorted set','ZADD time, claim with a script','Don’t use key expiry as an alarm'],['Leaderboard, my rank','Sorted set','ZINCRBY, ZREVRANK','Ties'],['Latest 100 items','List','LPUSH, LTRIM','Trim every time'],['News feed','Sorted set or list','Push for most, pull for stars','Memory'],['Live message to screens','Pub/Sub','PUBLISH','Offline people miss it'],['Nearby riders or shops','Geo','GEOADD, GEOSEARCH','Remove old positions'],['Who is online','Sorted set','ZADD now, count the last 60 s','Sweep old ones'],['Count different visitors, roughly','HyperLogLog','PFADD, PFCOUNT','No names, 0.81% error'],['Daily active users, streaks, retention','Bitmap','SETBIT, BITOP, BITCOUNT','Small number IDs only'],['Seen it before?','Set or Bloom filter','SADD, or BF.EXISTS','Bloom may say a wrong “maybe”'],['Friends in common, tags','Set','SINTER','Huge sets block'],['User profile or cart','Hash','HSET, HINCRBY','HGETALL on giants'],['Search suggestions','Sorted set, same scores','ZRANGE … BYLEX','Simple prefixes only'],['Stock in a flash sale','String + script','Check and DECR in Lua','The database confirms'],['Search by meaning, AI cache','Vectors','VADD, VSIM or FT.SEARCH','Tune the threshold'],['On/off settings per user','Bitfield or bitmap','SETBIT','Write down what each bit means']];H('pg','<label for="pgi">Find a pattern</label><input id="pgi" placeholder="count" style="display:block;width:100%;font:600 17px Manrope;min-height:48px;padding:10px 14px;margin:8px 0 14px;border-radius:10px;border:2px solid var(--or);background:var(--bg);color:var(--ink)"><div id="pgo"></div>');const d=()=>{const w=$('pgi').value.toLowerCase().trim(),r=P.filter(p=>p.join(' ').toLowerCase().includes(w));H('pgo',r.length?`<table class="stack"><thead><tr><th>You want</th><th>Shelf</th><th>Key commands</th><th>Watch out</th></tr></thead><tbody>${r.map(p=>`<tr><td><strong>${p[0]}</strong></td><td>${p[1]}</td><td><code>${p[2]}</code></td><td>${p[3]}</td></tr>`).join('')}</tbody></table>`:'<p>Nothing found. Try “rank”, “queue”, “limit” or “cache”.</p>')};$('pgi').oninput=d;d()}
+quiz('qz',[['Three teams must replay all events of the last 30 days.',['Kafka','SQS','Pub/Sub'],'Long history and many readers are its strength.'],['A startup on AWS wants background emails and no servers to run.',['SQS','Kafka','ZooKeeper'],'Managed, with retries and a dead-letter queue.'],['Only one booking per seat, always. What makes the final decision?',['A unique rule in the database','A Redis lock','A longer TTL'],'It cannot expire or freeze.'],['Kafka topic with 6 partitions, normal group, 8 workers. How many are idle?',['2','0','6'],'One worker for each partition.'],['A plain cache of tiny values on a 32-core machine, nothing else.',['Memcached is a good choice','Only Redis can do this','Use Kafka'],'It uses all cores and is simple.'],['The app is slow. The query has no index. What comes first?',['Add the index','Add Redis','Add Kafka'],'Fix the cause before adding a copy.'],['Two managers edit the same menu once a month. What do you use?',['A version check','A lock for the whole day','etcd'],'Clashes are rare, so check at the end.']]);
+
+}
+</script></body></html>

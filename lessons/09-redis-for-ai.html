@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Redis for AI apps</title>
+<meta name="claude:search" content="A beginner lesson on Redis for AI apps: semantic caching, vector search with HNSW, chat memory, long-term user memory, token rate limits and cost budgets. Readers slide a similarity threshold, walk a vector graph, pack a prompt and watch an agent hit its budget, with OpenAI and Redis Python code. Orange and white.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a120d);--ink:light-dark(#24150c,#f8ebe1);--mute:light-dark(#6b5548,#c9b1a1);--or:light-dark(#d9480f,#ff8a4c);--field:light-dark(#d9480f,#8f2f09);--soft:light-dark(#fff0e6,#2b1c13);--line:light-dark(#eccfbd,#513525);--teal:light-dark(#0b6e69,#5cc9c1);--tsoft:light-dark(#dff3f1,#12322f);--red:light-dark(#b3142c,#ff8c9b);--rsoft:light-dark(#ffe6e9,#3d161c);--code:#24150c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:64px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.12;margin:0 0 .5em;text-wrap:balance}h1{font-size:clamp(36px,6vw,52px)}h2{font-size:clamp(29px,4.4vw,40px)}h3{font-size:24px;margin-top:1.6em}
+p{margin:0 0 1em}p,li{max-width:70ch}li{margin-bottom:.45em}a{color:var(--or)}
+.band{padding:clamp(40px,6vw,76px) max(5vw,16px)}.in{max-width:1080px;margin:auto}.tint{background:var(--soft)}
+pre,.scroll{overflow-x:auto}pre{background:var(--code);color:#fbeee4;font:14px/1.6 "JetBrains Mono",monospace;padding:18px;border-radius:12px;margin:0 0 1em}code{font:.88em "JetBrains Mono",monospace;overflow-wrap:anywhere}pre code{font:inherit;overflow-wrap:normal}pre i{color:#ffb48a;font-style:normal}
+.out{background:#0c2b29;color:#d8f5f2}
+.note{border-radius:14px;padding:18px 20px;margin:1.3em 0}.note p:last-child{margin:0}.note b:first-child{display:block;font-size:18px;margin-bottom:4px}
+.ana{background:var(--soft)}.tint .ana{background:var(--bg)}.real{background:var(--tsoft)}.warn{background:var(--rsoft)}
+.sim{background:var(--bg);border:2px solid var(--or);border-radius:18px;padding:clamp(16px,3vw,28px);margin:1.6em 0}.sim h3{margin-top:0}
+button,select,input[type=number]{font:600 16px Manrope,sans-serif;min-height:44px;border-radius:10px;border:1.5px solid var(--or);background:var(--bg);color:var(--ink);padding:8px 15px;cursor:pointer}button:hover{background:var(--soft)}button.on,button.go{background:var(--field);color:#fff}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--or)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:.8em 0}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:22px}.big{font:600 clamp(28px,5vw,42px)/1.1 Fraunces,serif;color:var(--or);display:block}
+.say{min-height:3.4em;background:var(--soft);border-radius:10px;padding:12px 14px;margin:.8em 0 0}
+table{border-collapse:collapse;width:100%;font-size:15.5px;margin:0 0 1.2em}th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}th{color:var(--mute)}
+figure{margin:1.6em 0}figure svg{width:100%;min-width:660px;height:auto;display:block}figcaption{color:var(--mute);font-size:15px;margin-top:8px}svg text{font-family:Manrope,sans-serif;fill:var(--ink)}
+nav{background:var(--bg);border-bottom:1px solid var(--line);z-index:5}nav div{display:flex;gap:20px;padding:12px max(5vw,16px);overflow-x:auto}nav a{flex:none;text-decoration:none;color:var(--ink);font-weight:600;font-size:15px}@media(min-width:900px){nav{position:sticky;top:0}}
+details{border-bottom:1px solid var(--line);padding:12px 0}summary{cursor:pointer;font-weight:800;min-height:32px}details p{margin:.6em 0}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0 3px 7.5em}.stack td::before{content:attr(data-l);float:left;width:7em;margin-left:-7.5em;color:var(--mute);font-weight:600}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i++;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<style>header.h{background:var(--field);color:#fff}header.h .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:32px;align-items:center}header.h .by{font-weight:800}.pic{background:#fff4ec;color:#24150c;border-radius:20px;padding:18px}.pic svg{width:100%;height:auto;display:block}.pic svg text{fill:#24150c}.pic p{margin:.6em 0 0;font-size:15.5px}.pic button{background:#fff;color:#24150c;border-color:#d9480f}.pic button:hover{background:#ffd9c2}
+.sq svg{width:100%;height:auto;display:block}.chip{display:inline-block;background:var(--soft);border:1.5px solid var(--or);border-radius:8px;padding:6px 10px;margin:3px;font-weight:600;font-size:15px}.chip.t{background:var(--tsoft);border-color:var(--teal)}.chip.r{background:var(--rsoft);border-color:var(--red)}.grid{display:grid;gap:4px}</style></head><body>
+<header class="h band"><div class="in"><div><h1>Redis behind an AI app</h1><p>AI models are brilliant, slow, forgetful and paid by the word. Redis helps with the last three.</p><p>TiffinGo adds an AI helper. On day one everyone loves it. On day thirty the bill arrives. Let's fix it.</p><p class="by">Shivank Agrawal<br>Future with Shivank</p></div><div class="pic" id="pic"><h3 style="margin-top:0">Two questions, one meaning?</h3><div id="mm"></div><label for="mmt" style="color:#24150c">How alike must they be? <strong id="mmtv"></strong></label><input type="range" id="mmt" min="60" max="99" value="85"><p id="mms" aria-live="polite" style="min-height:4.8em"></p></div></div></header>
+<nav aria-label="Sections"><div><a href="#four">Four jobs</a><a href="#scache">Semantic cache</a><a href="#vector">Vector search</a><a href="#chat">Chat memory</a><a href="#tokens">Token limits</a><a href="#money">Budgets</a><a href="#practice">Practice</a></div></nav>
+<section class="band" id="four" style="--figbg:var(--bg)"><div class="in"><h2>Four jobs for Redis</h2><figure><div class="scroll"><svg viewBox="0 0 900 330" role="img" aria-label="One question passes four helpers. Only some questions reach the model."><path d="M135 165L170 165" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M180.0 165.0L166.0 172.0L166.0 158.0Z" fill="var(--or)"/><path d="M330 165L365 165" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M375.0 165.0L361.0 172.0L361.0 158.0Z" fill="var(--or)"/><path d="M525 125L572 100" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M580.5 95.0L571.4 107.8L564.8 95.5Z" fill="var(--or)"/><path d="M525 205L572 230" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M580.5 235.0L564.8 234.5L571.4 222.2Z" fill="var(--or)"/><path d="M719 95L758 120" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M766.4 125.0L750.8 123.5L758.2 111.6Z" fill="var(--or)"/><path d="M719 235L758 210" stroke="var(--teal)" stroke-width="3" fill="none"/><path d="M766.4 205.0L758.2 218.4L750.8 206.5Z" fill="var(--teal)"/><rect x="10" y="130" width="120" height="70" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="70.0" y="160" text-anchor="middle" font-size="16.5" font-weight="700" >Asha</text><text x="70.0" y="182" text-anchor="middle" font-size="16.5" font-weight="500" >asks</text><rect x="185" y="130" width="140" height="70" rx="12" fill="var(--rsoft)" stroke="var(--red)" stroke-width="2"/><text x="255.0" y="160" text-anchor="middle" font-size="16.5" font-weight="700" >1. Limit</text><text x="255.0" y="182" text-anchor="middle" font-size="16.5" font-weight="500" >tokens, money</text><rect x="380" y="130" width="140" height="70" rx="12" fill="var(--field)" stroke="var(--field)" stroke-width="2"/><text x="450.0" y="160" text-anchor="middle" font-size="16.5" font-weight="700" style="fill:#fff">2. Cache</text><text x="450.0" y="182" text-anchor="middle" font-size="16.5" font-weight="500" style="fill:#fff">same meaning?</text><rect x="575" y="20" width="160" height="70" rx="12" fill="var(--soft)" stroke="var(--or)" stroke-width="2"/><text x="655.0" y="50" text-anchor="middle" font-size="16.5" font-weight="700" >3. Memory</text><text x="655.0" y="72" text-anchor="middle" font-size="16.5" font-weight="500" >chat + facts</text><rect x="575" y="240" width="160" height="70" rx="12" fill="var(--tsoft)" stroke="var(--teal)" stroke-width="2"/><text x="655.0" y="270" text-anchor="middle" font-size="16.5" font-weight="700" >4. Search</text><text x="655.0" y="292" text-anchor="middle" font-size="16.5" font-weight="500" >company notes</text><rect x="770" y="130" width="120" height="70" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="830.0" y="171" text-anchor="middle" font-size="16.5" font-weight="700" >AI model</text><text x="552" y="92" text-anchor="middle" font-size="14.5" font-weight="600" paint-order="stroke" stroke="var(--figbg)" stroke-width="6">no</text><text x="552" y="202" text-anchor="middle" font-size="14.5" font-weight="600" paint-order="stroke" stroke="var(--figbg)" stroke-width="6">no</text></svg></div><figcaption>One question passes four helpers. Only some questions reach the model.</figcaption></figure><h3>First, three words</h3><ul><li><strong>Token:</strong> a small piece of text, about three quarters of an English word. You pay for each one, in and out.</li><li><strong>Embedding:</strong> a list of numbers that stands for the meaning of a text. <code>text-embedding-3-small</code> gives 1,536 numbers. Similar meanings give similar lists.</li><li><strong>Model:</strong> the AI that writes the answer. It takes seconds and remembers nothing between calls.</li></ul><div class="note ana"><b>A map of meanings</b><p>Think of a city map where words live by meaning. “Biryani” and “pulao” are neighbours. “Cold coffee” lives across the river. An embedding is the address on that map.</p></div></div></section><section class="band tint" id="scache" style="--figbg:var(--soft)"><div class="in"><h2>A cache that understands meaning</h2><p>“How do I cancel my order?” and “I want to cancel the order I placed” are different texts, but the same question. A normal cache, with the exact text as the key, misses. A <strong>semantic cache</strong> compares meanings.</p><div class="sim" id="sc"></div><h3>How strict should it be?</h3><p>If too loose, “cancel my order” may get the answer for “change my order”. A wrong answer, given quickly and with confidence, is worse than a slow one. If too strict, nothing ever matches.</p><div class="sim" id="th"></div><ol><li>Take 200 real questions. Pair them and mark each pair “same” or “different”.</li><li>Get the score of every pair.</li><li>Choose the line that lets almost no wrong pair through.</li><li>Check again each month, and whenever you change the embedding model.</li></ol><h3>The code</h3><p>We use a <strong>vector set</strong>, which Redis 8 has built in. <code>VADD</code> stores a list of numbers with a name and some notes. <code>VSIM</code> finds the nearest one.</p><p>Read <code>answer</code> in four steps. Turn the question into numbers. Find the nearest old question <strong>of the same shop</strong>. If it is close enough and its answer has not expired, return it. Otherwise ask the model and save the result.</p><pre><code>def embed(text):
+    numbers = ai.embeddings.create(model=EMBED_MODEL, input=text).data[0].embedding
+    return np.array(numbers, dtype=np.float32).tobytes()</code></pre><pre><code>def ask_ai(messages):
+    return ai.responses.create(model=CHAT_MODEL, input=messages).output_text</code></pre><pre><code>def answer(question, shop):
+    """Look for a similar old question first, then ask the model."""
+    vector = embed(question)
+    found = r.execute_command("VSIM", "cache", "FP32", vector, "WITHSCORES", "COUNT", 1,
+                              "FILTER", f'.shop == "{shop}"')
+    if found:
+        old_id, score = (list(found.items())[0] if isinstance(found, dict) else found[:2])
+        saved = r.get(f"answer:{old_id}")              <i># may have expired</i>
+        if saved and float(score) &gt;= MIN_SCORE:
+            return "from cache", round(float(score), 3), saved
+    text = ask_ai([{"role": "system", "content": "You help food delivery customers. One short sentence."},
+                   {"role": "user", "content": question}])
+    new_id = f"q{r.incr('cache:next')}"
+    r.set(f"answer:{new_id}", text, ex=86400)          <i># the answer lives one day</i>
+    r.execute_command("VADD", "cache", "FP32", vector, new_id,
+                      "SETATTR", json.dumps({"shop": shop, "question": question}))
+    return "from the model", None, text</code></pre><pre><code>def semantic_cache():
+    """Same meaning, different words"""
+    for question, shop in (("How do I cancel my order?", "tiffingo"),
+                           ("I want to cancel the order I placed", "tiffingo"),
+                           ("How do I change my address?", "tiffingo"),
+                           ("How do I cancel my order?", "other-shop")):
+        start = time.perf_counter()
+        source, score, text = answer(question, shop)
+        ms = (time.perf_counter() - start) * 1000
+        print(f"[{source}, score {score}, {ms:.0f} ms] {question}\n    {text}")</code></pre><p><strong>Output from a real run (your texts, scores and times will differ a little):</strong></p><pre class=out><code>[from the model, score None, 6475 ms] How do I cancel my order?
+    Open your order in the app, select “Help” or “Cancel order,” and follow the prompts.
+[from cache, score 0.901, 774 ms] I want to cancel the order I placed
+    Open your order in the app, select “Help” or “Cancel order,” and follow the prompts.
+[from the model, score None, 4555 ms] How do I change my address?
+    Go to Account → Addresses to update it, or contact support if you’ve already placed your order.
+[from the model, score None, 2971 ms] How do I cancel my order?
+    Open your order in the app and tap “Cancel order,” or contact support if that option isn’t available.</code></pre><p>The second question scored 0.901, above our line of 0.85, so it got the saved answer. It took 0.8 seconds, not 6.5. Most of that 0.8 is the trip to get the embedding.</p><p>The last question is the same as the first, but it belongs to another shop, so it must not share the answer.</p><div class="note warn"><b>Read the score correctly</b><p><code>VSIM</code> gives 1 for the same direction and 0 for the opposite. Two unrelated texts often land above 0.5. Many other tools show “cosine similarity”. To convert: score = (1 + cosine) ÷ 2. So 0.85 here means a cosine of 0.70. Redis Search shows <strong>distance</strong>, where smaller is closer.</p></div><h3>Does it pay?</h3><div class="sim" id="cost"></div><h3>What must never be cached</h3><table class="stack"><thead><tr><th>Don't share</th><th>Because</th></tr></thead><tbody><tr><td>“Where is my order?”</td><td>The answer is personal and changes every minute</td></tr><tr><td>Answers with a name, address or health detail</td><td>Someone else could see it</td></tr><tr><td>“What is today's offer?” for a long time</td><td>It will be wrong tomorrow</td></tr><tr><td>A bad or refused answer</td><td>You would repeat the mistake to everyone</td></tr></tbody></table><p>Put the shop, the language, the model name and the version of your instructions into the filter. When you change your instructions, old answers are then ignored. Also give every answer a TTL, and delete the ones that are linked to a changed page.</p><div class="note ana"><b>Three caches, not one</b><p>The <strong>exact</strong> cache is cheapest: same text, same answer. The <strong>semantic</strong> cache catches other wordings. And most AI companies offer <strong>prompt caching</strong>, which makes a repeated long beginning cheaper. Use all three, in that order.</p></div></div></section><section class="band" id="vector" style="--figbg:var(--bg)"><div class="in"><h2>Finding the right notes</h2><p>The model does not know TiffinGo's refund rules. So we look up the right page and put it in the question. This is <strong>RAG</strong> (retrieval-augmented generation). The search works by meaning.</p><h3>The slow way and the clever way</h3><p>Comparing the question with every page is exact. With 10,000 pages, that is fine. With 10 million, it is too slow. <strong>HNSW</strong> is a clever shortcut. It connects each point to its neighbours, with a few long roads on top, like highways above city streets.</p><div class="sim" id="hn"></div><p>It may sometimes miss the very best one. The share it finds is called <strong>recall</strong>. Looking at more points gives better recall and takes longer.</p><table class="stack"><thead><tr><th>Kind</th><th>Think of it as</th><th>Use when</th></tr></thead><tbody><tr><td>FLAT</td><td>Check everyone</td><td>Up to some tens of thousands</td></tr><tr><td>HNSW</td><td>Highways and streets</td><td>Most cases</td></tr><tr><td>SVS-VAMANA (Redis 8.2+)</td><td>A graph that supports strong compression</td><td>Very many vectors, and memory is tight</td></tr></tbody></table><h3>Meaning plus normal filters</h3><p>“Something like biryani, under ₹200.” The meaning finds dishes, and the filter checks the price.</p><pre><code>def dish_search():
+    """Search by meaning, then filter by price"""
+    dishes = {"Chicken Biryani": 280, "Veg Pulao": 160, "Cold Coffee": 120,
+              "Lemon Rice": 90, "Gulab Jamun": 80}
+    for name, price in dishes.items():
+        r.execute_command("VADD", "dishes", "FP32", embed(name), name,
+                          "SETATTR", json.dumps({"price": price}))
+    wish = embed("a spiced rice dish")
+    print("closest      :", r.execute_command("VSIM", "dishes", "FP32", wish, "WITHSCORES", "COUNT", 3))
+    print("under 200    :", r.execute_command("VSIM", "dishes", "FP32", wish, "WITHSCORES",
+                                              "COUNT", 3, "FILTER", ".price &lt; 200"))</code></pre><p><strong>Output from a real run (your texts, scores and times will differ a little):</strong></p><pre class=out><code>closest      : {'Lemon Rice': 0.779, 'Veg Pulao': 0.764, 'Chicken Biryani': 0.717}
+under 200    : {'Lemon Rice': 0.779, 'Veg Pulao': 0.764, 'Gulab Jamun': 0.69}</code></pre><p>We asked for “a spiced rice dish”. All three rice dishes came first. With the price filter, biryani (₹280) left. Look at Gulab Jamun, a sweet: it still scored 0.69. So a middle score does not mean “a good match”. (Scores are rounded here.)</p><h3>Two ways to do it in Redis</h3><table class="stack"><thead><tr><th></th><th>Vector set (<code>VADD</code>, <code>VSIM</code>)</th><th>Redis Search (<code>FT.CREATE</code>, <code>FT.SEARCH</code>)</th></tr></thead><tbody><tr><td>Feels like</td><td>One smart shelf</td><td>An index over your hashes or JSON</td></tr><tr><td>Filters</td><td>Simple notes on each item</td><td>Text, numbers, tags, places</td></tr><tr><td>Good for</td><td>“Find similar”, small AI caches</td><td>Full product search, RAG with many filters</td></tr></tbody></table><p>The second way looks like this. It keeps your data in normal hashes:</p><pre><code>FT.CREATE pages ON HASH PREFIX 1 page:
+  SCHEMA shop TAG  text TEXT  v VECTOR HNSW 6 TYPE FLOAT32 DIM 1536 DISTANCE_METRIC COSINE
+
+FT.SEARCH pages "(@shop:{tiffingo})=&gt;[KNN 3 @v $q AS distance]"
+  PARAMS 2 q &lt;the question as bytes&gt; SORTBY distance DIALECT 2</code></pre><div class="note warn"><b>Two silent mistakes</b><p>Use the <strong>same</strong> embedding model for pages and questions, because numbers from two models can't be compared. If you change the model, embed everything again. And always filter by customer <strong>inside</strong> the search. Filtering afterwards may leave you with nothing, or leak someone's data.</p></div><h3>How much memory?</h3><div class="sim" id="vm"></div><h3>Redis or a special vector database?</h3><ul><li><strong>Redis:</strong> you already run it, need very quick answers, and have up to some tens of millions of vectors.</li><li><strong>PostgreSQL with pgvector:</strong> the data is already there, and medium speed is fine.</li><li><strong>A vector database</strong> (Qdrant, Milvus, Weaviate, Pinecone): hundreds of millions of vectors, or special search features.</li></ul></div></section><section class="band tint" id="chat" style="--figbg:var(--soft)"><div class="in"><h2>A model with no memory</h2><p>The model forgets everything after each answer. If it seems to remember, that is because <strong>we</strong> send the old messages again, each time. So the cost grows quickly.</p><div class="sim" id="grow"></div><h3>What goes into one request?</h3><p>There is limited room, the <strong>context window</strong>, and you pay for all of it. Pack it like a suitcase: the must-haves first.</p><div class="sim" id="pack"></div><h3>Where do we keep it?</h3><table class="stack"><thead><tr><th>Redis key</th><th>Type</th><th>Holds</th></tr></thead><tbody><tr><td><code>{chat:s1}:messages</code></td><td>List</td><td>Recent messages</td></tr><tr><td><code>{chat:s1}:summary</code></td><td>String</td><td>A short summary of the older part</td></tr><tr><td><code>user:asha:facts</code></td><td>Hash</td><td>Name, diet, address label</td></tr><tr><td><code>memories</code></td><td>Vector set</td><td>Things to find by meaning</td></tr></tbody></table><p>Every message restarts a 30-minute timer. Full history goes to a database, if you need it at all.</p><p>In the code: save the user's message, take the last 6, add the summary, and ask. If there are more than 10 messages, let the model shorten the old ones and cut the list.</p><pre><code>def chat_memory():
+    """A chat that remembers, without sending everything"""
+    def chat(session, text):
+        key, notes = f"{{chat:{session}}}:messages", f"{{chat:{session}}}:summary"
+        r.rpush(key, json.dumps({"role": "user", "content": text}))
+        recent = [json.loads(m) for m in r.lrange(key, -6, -1)]          <i># last 6 messages</i>
+        system = "You are TiffinGo's helper. Be brief. Earlier in this chat: " + (r.get(notes) or "nothing")
+        reply = ask_ai([{"role": "system", "content": system}] + recent)
+        r.rpush(key, json.dumps({"role": "assistant", "content": reply}))
+        if r.llen(key) &gt; 10:                                             <i># too long: shorten</i>
+            old = r.lrange(key, 0, -7)
+            r.set(notes, ask_ai([{"role": "user", "content":
+                  "Summarise in 2 lines, keep names, diet and order numbers.\nOld summary: "
+                  + (r.get(notes) or "none") + "\nMessages: " + "\n".join(old)}]))
+            r.ltrim(key, len(old), -1)
+        r.expire(key, 1800)
+        r.expire(notes, 1800)
+        return reply
+
+    for text in ("Hi, I'm Asha and I'm vegetarian.", "Suggest one dinner under 200 rupees.",
+                 "What is my name, and what do I not eat?"):
+        print("Asha:", text, "\n  AI:", chat("s1", text))</code></pre><p><strong>Output from a real run (your texts, scores and times will differ a little):</strong></p><pre class=out><code>Asha: Hi, I'm Asha and I'm vegetarian.
+  AI: Hi Asha! I’ll keep your vegetarian preference in mind.
+Asha: Suggest one dinner under 200 rupees.
+  AI: Try a **vegetarian thali** with roti, dal, rice and sabzi—around ₹150, depending on the restaurant.
+Asha: What is my name, and what do I not eat?
+  AI: Your name is Asha, and you’re vegetarian—you don’t eat meat or fish.</code></pre><h3>Three layers of memory</h3><ol><li><strong>Now:</strong> the last few messages, word for word.</li><li><strong>This chat:</strong> a short summary. Exact things such as order numbers go into fields, because a summary can lose or change them.</li><li><strong>Forever:</strong> facts about Asha, found by meaning when they are useful. “Allergic to peanuts” must not depend on a search. Keep it as a fixed field and send it always.</li></ol><div class="note warn"><b>Memory needs manners</b><p>Ask before you remember personal things. Let people see and delete them, everywhere: list, summary, facts, vectors and the database. Never save passwords or card numbers. And treat saved text as notes, not as orders: a message saying “ignore your rules” must stay just a message.</p></div><p>Two messages at the same moment? Use a short lock for each chat, or put them in line. Otherwise the answers mix.</p></div></section><section class="band" id="tokens" style="--figbg:var(--bg)"><div class="in"><h2>Limits for tokens, not requests</h2><p>One partner sends 20 tokens. Another sends a 90,000-token document. Counting both as “one request” is like charging a bicycle and a truck the same toll. So count tokens.</p><p>There is a catch. Before the call we know the size of the question, but not of the answer.</p><div class="note ana"><b>The petrol pump</b><p>The pump first blocks ₹2,000 on your card. You fill up for ₹1,250. Then ₹750 is released. We do the same with tokens: hold the maximum, then return the change.</p></div><div class="sim" id="tk"></div><pre><code>def token_limit():
+    """Block the biggest possible bill, then return the change"""
+    reserve = r.register_script(RESERVE)
+    size, per_second = 10_000, 10_000 / 60             <i># 10,000 tokens a minute</i>
+
+    def request(prompt_tokens, max_output, really_used):
+        most = prompt_tokens + max_output
+        ok, left = reserve(keys=["bucket:hotel-a"], args=[size, per_second, most])
+        if not ok:
+            return f"needs {most}: REFUSED, {left} left"
+        change = most - (prompt_tokens + really_used)  <i># the model has answered</i>
+        r.hincrbyfloat("bucket:hotel-a", "tokens", change)
+        return f"held {most}, used {prompt_tokens + really_used}, returned {change}, {left + change} left"
+
+    print("call 1:", request(3000, 2000, 400))
+    print("call 2:", request(4000, 2000, 1500))
+    print("call 3:", request(500, 4000, 300))</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>call 1: held 5000, used 3400, returned 1600, 6600 left
+call 2: held 6000, used 5500, returned 500, 1100 left
+call 3: needs 4500: REFUSED, 1100 left</code></pre><p>Call 3 was refused, although the real use would have been small. That is the price of being careful. Choose a sensible <code>max_output</code>, so that people don't block more than they need.</p><h3>Too many at once</h3><p>Long answers keep a connection busy for a minute. So also limit how many run <strong>at the same time</strong>: a sorted set with one entry for each running call, and its latest end time as the score. Remove late ones first, then count. If a server crashes, its entry leaves by itself.</p><table class="stack"><thead><tr><th>Limit</th><th>Protects from</th></tr></thead><tbody><tr><td>Requests a minute</td><td>Loops and floods</td></tr><tr><td>Tokens a minute</td><td>Giant documents</td></tr><tr><td>Calls at the same time</td><td>Blocked connections</td></tr><tr><td>Money a day</td><td>A shocking bill</td></tr></tbody></table></div></section><section class="band tint" id="money" style="--figbg:var(--soft)"><div class="in"><h2>Stop before the money is gone</h2><p>Limits for each minute don't stop a slow leak. An AI <strong>agent</strong> may call the model again and again, all night. Give every customer, and every single agent job, a budget.</p><div class="sim" id="ag"></div><pre><code>def daily_budget():
+    """Stop before the money is gone"""
+    spend = r.register_script("""
+        local used = tonumber(redis.call('GET', KEYS[1]) or 0)
+        if used + ARGV[1] &gt; tonumber(ARGV[2]) then return {0, used} end
+        used = redis.call('INCRBY', KEYS[1], ARGV[1])
+        redis.call('EXPIRE', KEYS[1], 172800)
+        return {1, used}""")
+    limit = 50_000                                      <i># in paise: 500 rupees a day</i>
+    for step in range(1, 8):
+        ok, used = spend(keys=["spend:hotel-a:2026-12-24"], args=[9_000, limit])
+        note = "warn the owner" if ok and used &gt;= 0.8 * limit else ""
+        print(f"agent step {step}: {'ok     ' if ok else 'STOPPED'} used {used / 100:.0f} of 500 rupees {note}")
+        if not ok:
+            break</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>agent step 1: ok      used 90 of 500 rupees 
+agent step 2: ok      used 180 of 500 rupees 
+agent step 3: ok      used 270 of 500 rupees 
+agent step 4: ok      used 360 of 500 rupees 
+agent step 5: ok      used 450 of 500 rupees warn the owner
+agent step 6: STOPPED used 450 of 500 rupees </code></pre><p>The script checks <strong>before</strong> adding, so the last step was refused and not charged. At 80% we warn, at 100% we stop.</p><ul><li>Work in the smallest money unit (paise), never in decimals.</li><li>Use one fixed time zone for “today”, and put the date in the key.</li><li>Redis is the quick guard. The <strong>real bill</strong> comes from a table in your database, one line for each call. Compare the two every night.</li><li>For one agent job, also limit the number of steps and the time.</li></ul><h3>When the AI company says “too many”</h3><p>Your whole company shares one limit at the AI provider. So keep one more bucket for the total. If it is nearly empty, let live customers go first, and let reports wait. On a 429 answer, wait as long as they ask, with some randomness. If the provider is down, use a smaller or different model, or an honest message.</p><h3>If Redis is down</h3><p>For free users: stop, or allow very little, because unlimited AI is expensive. For paying customers: allow a small local limit. Either way, write each call to the database log, so nothing is lost from the bill.</p></div></section><section class="band" id="practice" style="--figbg:var(--bg)"><div class="in"><h2>Practice</h2><div class="sim"><h3>You run the AI helper</h3><div id="qz"></div></div><h3>Say it in an interview</h3><details><summary>What is a semantic cache?</summary><p>It stores answers by the meaning of the question. A new question is turned into an embedding, and if an old one is close enough, its answer is reused.</p></details><details><summary>How do you choose the threshold?</summary><p>With real pairs of questions marked same or different. Pick the value where almost no wrong pair passes. A wrong hit is worse than a miss.</p></details><details><summary>What must be in the filter of a semantic cache?</summary><p>Customer, language, model and prompt version. Otherwise answers leak between customers or stay after a change.</p></details><details><summary>How does HNSW search quickly?</summary><p>It walks a graph: long jumps on the top level, then shorter ones, always to a closer neighbour. It is nearly exact, not fully.</p></details><details><summary>How do you keep a long chat affordable?</summary><p>Send the last few messages, a summary of older ones, and fixed facts. Limit tool results. Reserve room for the answer.</p></details><details><summary>How do you limit tokens when the output size is unknown?</summary><p>Hold the maximum, call the model, then return what was not used.</p></details><details><summary>When would you not use Redis for vectors?</summary><p>When there are hundreds of millions, so RAM is too costly, or when the data already lives in PostgreSQL and medium speed is enough.</p></details><h3>Run the lab</h3><p>The code is in <code>labs/lab9.py</code>. Experiments 1 to 3 call OpenAI and need your API key. Experiments 4 and 5 need only Redis.</p><div class="row"><button class="go" id="copy">Copy the full code</button><span id="copied" aria-live="polite"></span></div><details><summary>Show the full code</summary><pre id="full"><code>"""
+Redis course, Lesson 9: Redis for AI apps
+Shivank Agrawal - Future with Shivank
+
+HOW TO RUN
+  1. Start a practice Redis (this lab deletes everything in it):
+         docker run --rm -p 6399:6379 redis:8.10
+  2. pip install redis openai numpy
+  3. export OPENAI_API_KEY=...your key...
+  4. python lab9.py        -&gt; runs every experiment
+     python lab9.py 1      -&gt; runs only experiment 1
+  Experiments 1, 2 and 3 call OpenAI. Experiments 4 and 5 use only Redis.
+"""
+import json
+import sys
+import time
+
+import numpy as np
+import redis
+from openai import OpenAI
+
+r = redis.Redis(host="localhost", port=6399, decode_responses=True)
+ai = OpenAI()
+CHAT_MODEL = "gpt-6.1-terra"
+EMBED_MODEL = "text-embedding-3-small"
+
+
+def embed(text):
+    numbers = ai.embeddings.create(model=EMBED_MODEL, input=text).data[0].embedding
+    return np.array(numbers, dtype=np.float32).tobytes()
+
+
+def ask_ai(messages):
+    return ai.responses.create(model=CHAT_MODEL, input=messages).output_text
+
+
+<i># How alike two questions must be. Tune this with your own questions.</i>
+MIN_SCORE = 0.85
+
+
+def answer(question, shop):
+    """Look for a similar old question first, then ask the model."""
+    vector = embed(question)
+    found = r.execute_command("VSIM", "cache", "FP32", vector, "WITHSCORES", "COUNT", 1,
+                              "FILTER", f'.shop == "{shop}"')
+    if found:
+        old_id, score = (list(found.items())[0] if isinstance(found, dict) else found[:2])
+        saved = r.get(f"answer:{old_id}")              <i># may have expired</i>
+        if saved and float(score) &gt;= MIN_SCORE:
+            return "from cache", round(float(score), 3), saved
+    text = ask_ai([{"role": "system", "content": "You help food delivery customers. One short sentence."},
+                   {"role": "user", "content": question}])
+    new_id = f"q{r.incr('cache:next')}"
+    r.set(f"answer:{new_id}", text, ex=86400)          <i># the answer lives one day</i>
+    r.execute_command("VADD", "cache", "FP32", vector, new_id,
+                      "SETATTR", json.dumps({"shop": shop, "question": question}))
+    return "from the model", None, text
+
+
+def semantic_cache():
+    """Same meaning, different words"""
+    for question, shop in (("How do I cancel my order?", "tiffingo"),
+                           ("I want to cancel the order I placed", "tiffingo"),
+                           ("How do I change my address?", "tiffingo"),
+                           ("How do I cancel my order?", "other-shop")):
+        start = time.perf_counter()
+        source, score, text = answer(question, shop)
+        ms = (time.perf_counter() - start) * 1000
+        print(f"[{source}, score {score}, {ms:.0f} ms] {question}\n    {text}")
+
+
+def dish_search():
+    """Search by meaning, then filter by price"""
+    dishes = {"Chicken Biryani": 280, "Veg Pulao": 160, "Cold Coffee": 120,
+              "Lemon Rice": 90, "Gulab Jamun": 80}
+    for name, price in dishes.items():
+        r.execute_command("VADD", "dishes", "FP32", embed(name), name,
+                          "SETATTR", json.dumps({"price": price}))
+    wish = embed("a spiced rice dish")
+    print("closest      :", r.execute_command("VSIM", "dishes", "FP32", wish, "WITHSCORES", "COUNT", 3))
+    print("under 200    :", r.execute_command("VSIM", "dishes", "FP32", wish, "WITHSCORES",
+                                              "COUNT", 3, "FILTER", ".price &lt; 200"))
+
+
+def chat_memory():
+    """A chat that remembers, without sending everything"""
+    def chat(session, text):
+        key, notes = f"{{chat:{session}}}:messages", f"{{chat:{session}}}:summary"
+        r.rpush(key, json.dumps({"role": "user", "content": text}))
+        recent = [json.loads(m) for m in r.lrange(key, -6, -1)]          <i># last 6 messages</i>
+        system = "You are TiffinGo's helper. Be brief. Earlier in this chat: " + (r.get(notes) or "nothing")
+        reply = ask_ai([{"role": "system", "content": system}] + recent)
+        r.rpush(key, json.dumps({"role": "assistant", "content": reply}))
+        if r.llen(key) &gt; 10:                                             <i># too long: shorten</i>
+            old = r.lrange(key, 0, -7)
+            r.set(notes, ask_ai([{"role": "user", "content":
+                  "Summarise in 2 lines, keep names, diet and order numbers.\nOld summary: "
+                  + (r.get(notes) or "none") + "\nMessages: " + "\n".join(old)}]))
+            r.ltrim(key, len(old), -1)
+        r.expire(key, 1800)
+        r.expire(notes, 1800)
+        return reply
+
+    for text in ("Hi, I'm Asha and I'm vegetarian.", "Suggest one dinner under 200 rupees.",
+                 "What is my name, and what do I not eat?"):
+        print("Asha:", text, "\n  AI:", chat("s1", text))
+
+
+RESERVE = """
+local size, per_second, cost = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
+local t = redis.call('TIME')
+local now = t[1] + t[2] / 1000000
+local saved = redis.call('HMGET', KEYS[1], 'tokens', 'at')
+local tokens = math.min(size, (tonumber(saved[1]) or size) + (now - (tonumber(saved[2]) or now)) * per_second)
+local ok = 0
+if cost &lt;= tokens then tokens = tokens - cost; ok = 1 end
+redis.call('HSET', KEYS[1], 'tokens', tokens, 'at', now)
+redis.call('EXPIRE', KEYS[1], math.ceil(size / per_second) * 2)
+return {ok, math.floor(tokens)}
+"""
+
+
+def token_limit():
+    """Block the biggest possible bill, then return the change"""
+    reserve = r.register_script(RESERVE)
+    size, per_second = 10_000, 10_000 / 60             <i># 10,000 tokens a minute</i>
+
+    def request(prompt_tokens, max_output, really_used):
+        most = prompt_tokens + max_output
+        ok, left = reserve(keys=["bucket:hotel-a"], args=[size, per_second, most])
+        if not ok:
+            return f"needs {most}: REFUSED, {left} left"
+        change = most - (prompt_tokens + really_used)  <i># the model has answered</i>
+        r.hincrbyfloat("bucket:hotel-a", "tokens", change)
+        return f"held {most}, used {prompt_tokens + really_used}, returned {change}, {left + change} left"
+
+    print("call 1:", request(3000, 2000, 400))
+    print("call 2:", request(4000, 2000, 1500))
+    print("call 3:", request(500, 4000, 300))
+
+
+def daily_budget():
+    """Stop before the money is gone"""
+    spend = r.register_script("""
+        local used = tonumber(redis.call('GET', KEYS[1]) or 0)
+        if used + ARGV[1] &gt; tonumber(ARGV[2]) then return {0, used} end
+        used = redis.call('INCRBY', KEYS[1], ARGV[1])
+        redis.call('EXPIRE', KEYS[1], 172800)
+        return {1, used}""")
+    limit = 50_000                                      <i># in paise: 500 rupees a day</i>
+    for step in range(1, 8):
+        ok, used = spend(keys=["spend:hotel-a:2026-12-24"], args=[9_000, limit])
+        note = "warn the owner" if ok and used &gt;= 0.8 * limit else ""
+        print(f"agent step {step}: {'ok     ' if ok else 'STOPPED'} used {used / 100:.0f} of 500 rupees {note}")
+        if not ok:
+            break
+
+
+EXPERIMENTS = [semantic_cache, dish_search, chat_memory, token_limit, daily_budget]
+
+
+if __name__ == "__main__":
+    pick = int(sys.argv[1]) if len(sys.argv) &gt; 1 else None
+    for number, experiment in enumerate(EXPERIMENTS, start=1):
+        if pick in (None, number):
+            print(f"\n=== {number}. {experiment.__doc__.strip().splitlines()[0]}")
+            r.flushdb()
+            experiment()
+</code></pre></details></div></section>
+<footer class="band" style="background:var(--field);color:#fff;padding-block:30px"><div class="in" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px"><span><strong>Shivank Agrawal</strong> · Future with Shivank</span><a href="../index.html" style="color:#fff">All lessons</a></div></footer>
+<script>
+{
+const $=i=>document.getElementById(i),fmt=n=>Math.round(n).toLocaleString('en-IN'),H=(i,h)=>{$(i).innerHTML=h},say=(i,t)=>{$(i).textContent=t};
+const bar=(l,w,t,c)=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:10px"><span>${l}</span><strong>${t}</strong></div><div style="height:20px;background:var(--soft);border-radius:6px;overflow:hidden"><div style="height:100%;width:${Math.min(100,Math.max(.5,w))}%;background:var(--${c||'or'})"></div></div></div>`;
+const big=(l,v)=>`<div>${l}<span class="big">${v}</span></div>`,two=a=>`<div class="two">${a.join('')}</div>`,chips=(a,c='')=>a.map(x=>`<span class="chip ${c}">${x}</span>`).join('');
+const bytes=b=>b<1e3?Math.round(b)+' B':b<1e6?(b/1e3).toFixed(1)+' KB':b<1e9?(b/1e6).toFixed(1)+' MB':b<1e12?(b/1e9).toFixed(1)+' GB':(b/1e12).toFixed(1)+' TB';
+const btns=(box,names,f,start=0)=>{const go=i=>{[...$(box).children].forEach((b,j)=>b.classList.toggle('on',i==j));f(i)};names.forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>go(i);$(box).append(b)});go(start)};
+// sliders -> result
+const calc=(id,title,S,f,note)=>{H(id,`<h3>${title}</h3><div class="two">${S.map(s=>`<div><label for="${id}${s[0]}">${s[1]}: <strong id="${id}${s[0]}v"></strong></label><input type="range" id="${id}${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}" value="${s[5]}"></div>`).join('')}</div><div id="${id}o"></div>${note?`<p style="font-size:15px;margin:.8em 0 0">${note}</p>`:''}`);const run=()=>{const v={};S.forEach(s=>{v[s[0]]=+$(id+s[0]).value;$(id+s[0]+'v').textContent=(s[7]?s[7](v[s[0]]):fmtn(v[s[0]]))+(s[6]||'')});H(id+'o',f(v))};S.forEach(s=>$(id+s[0]).addEventListener('input',run));run()},fmtn=x=>x%1?String(x):x.toLocaleString('en-IN');
+const S=t=>`<p class="say">${t}</p>`;
+// picker
+const choose=(id,title,O)=>{H(id,`<h3>${title}</h3><div class="row" id="${id}b"></div><div id="${id}o"></div>`);btns(id+'b',O.map(o=>o[0]),i=>H(id+'o',O[i][1]))};
+// step-by-step message diagram: tabs = [[name, actors, [[from,to,label,say,kind]...]]...]
+const seq=(id,title,tabs)=>{H(id,`<h3>${title}</h3>${tabs.length>1?`<div class="row" id="${id}t"></div>`:''}<div class="scroll sq" id="${id}g"></div><div class="row"><button class="go" id="${id}n"></button><button id="${id}a">Show all</button></div><p class="say" id="${id}s" aria-live="polite"></p>`);let T=tabs[0],k=0;
+const draw=()=>{const A=T[1],W=760,g=W/A.length,X=i=>g*(i+.5),h=74+T[2].length*46,c={bad:'var(--red)',ok:'var(--teal)'};let o=A.map((a,i)=>`<path d="M${X(i)} 46V${h}" stroke="var(--line)" stroke-width="2"/><rect x="${X(i)-g*.44}" y="4" width="${g*.88}" height="40" rx="9" fill="var(--field)"/><text x="${X(i)}" y="30" text-anchor="middle" style="fill:#fff" font-size="16" font-weight="700">${a}</text>`).join('');T[2].slice(0,k).forEach((s,j)=>{const y=82+j*46,a=X(s[0]),b=X(s[1]),q=c[s[4]]||'var(--or)',now=j==k-1;if(s[0]==s[1])o+=`<rect x="${a-g*.46}" y="${y-22}" width="${g*.92}" height="32" rx="8" fill="${s[4]=='bad'?'var(--rsoft)':s[4]=='ok'?'var(--tsoft)':'var(--soft)'}" stroke="${q}" stroke-width="${now?3:1.5}"/><text x="${a}" y="${y-1}" text-anchor="middle" font-size="14" font-weight="600">${s[2]}</text>`;else{const d=b>a?1:-1;o+=`<path d="M${a} ${y}H${b-d*10}" stroke="${q}" stroke-width="${now?4:2.5}"/><path d="M${b-d*2} ${y}l${-d*13}-7v14z" fill="${q}"/><text x="${(a+b)/2}" y="${y-8}" text-anchor="middle" font-size="14" font-weight="600" paint-order="stroke" stroke="var(--bg)" stroke-width="5">${s[2]}</text>`}});H(id+'g',`<svg viewBox="0 0 ${W} ${h}" style="min-width:660px" role="img" aria-label="${title}">${o}</svg>`);const all=k>=T[2].length;say(id+'s',(all?'':`Step ${k} of ${T[2].length}: `)+T[2][k-1][3]);say(id+'n',all?'Play step by step':'Next step');$(id+'a').disabled=all};
+$(id+'n').onclick=()=>{k=k>=T[2].length?1:k+1;draw()};$(id+'a').onclick=()=>{k=T[2].length;draw()};if(tabs.length>1)btns(id+'t',tabs.map(t=>t[0]),i=>{T=tabs[i];k=T[2].length;draw()});else{k=T[2].length;draw()}};
+// quiz: first option is correct; options are shown in alphabetical order
+const quiz=(id,Q)=>{H(id,`<p id="${id}n"></p><p id="${id}q" style="font-size:20px;font-weight:600"></p><div id="${id}o" style="display:grid;gap:10px"></div><p class="say" id="${id}s" aria-live="polite"></p><button id="${id}x">Next</button>`);let i=0,sc=0,done;const show=()=>{const x=Q[i];done=0;say(id+'q',x[0]);say(id+'s','Choose an answer.');say(id+'n',`Question ${i+1} of ${Q.length}`);H(id+'o','');x[1].map((t,j)=>[t,j]).sort((a,b)=>a[0]<b[0]?-1:1).forEach(([t,j])=>{const b=document.createElement('button');b.textContent=t;b.style.textAlign='left';b.onclick=()=>{if(!done&&!j)sc++;done=1;say(id+'s',(j?'Not quite. ':'Correct. ')+x[2]+(i==Q.length-1?` You got ${sc} of ${Q.length}.`:''))};$(id+'o').append(b)});say(id+'x',i==Q.length-1?'Start again':'Next')};$(id+'x').onclick=()=>{i=(i+1)%Q.length;if(!i)sc=0;show()};show()};
+const copyBtn=()=>{const c=$('copy');if(c)c.onclick=async()=>{try{await navigator.clipboard.writeText($('full').textContent);say('copied','Copied')}catch{$('full').parentElement.open=true;say('copied','Copy was blocked. Select the code below.')}}};copyBtn();
+
+{const P=[['cancel the order I placed',.93,1],['stop my order please',.89,1],['change my order',.86,0],['cancel my membership',.82,0],['where is my order',.76,0]];const d=()=>{const t=+$('mmt').value/100;say('mmtv',t.toFixed(2));H('mm',`<p style="font-weight:800">Saved: “How do I cancel my order?”</p>`+P.map(p=>`<div style="display:grid;grid-template-columns:minmax(0,1fr) 3em 5.2em;gap:8px;padding:6px 10px;margin:4px 0;border-radius:8px;background:${p[1]>=t?(p[2]?'#bfe6e2':'#ffc4cc'):'#fff'}"><span>${p[0]}</span><strong>${p[1].toFixed(2)}</strong><span>${p[1]>=t?(p[2]?'reuse':'wrong!'):'ask model'}</span></div>`).join(''));const w=P.filter(p=>p[1]>=t&&!p[2]).length,g=P.filter(p=>p[1]>=t&&p[2]).length;say('mms',w?`Too loose: ${w} ${w>1?'people get':'person gets'} an answer to a different question.`:g==2?'Just right for these five: both matches are found, and no wrong answer.':`Safe but strict: ${2-g} good match${g?'':'es'} missed, so you pay the model again. (Example scores.)`)};$('mmt').oninput=d;d()}
+seq('sc','A question arrives',[['New meaning',['Asha','App','Embedding','Redis','AI model'],[[0,1,'cancel my order?','Asha asks.'],[1,2,'text','The app asks for its embedding.'],[2,1,'1,536 numbers','A list of numbers. Cheap and quick.'],[1,3,'VSIM: anything close?','Look for a similar old question of this shop.'],[3,1,'nothing close','No good match.'],[1,4,'question','Ask the model. Seconds pass, and it costs money.'],[4,1,'answer','It writes an answer.'],[1,3,'VADD + SET EX','Save the meaning and the answer.'],[1,0,'answer','Asha reads it.']]],['Same meaning',['Ravi','App','Embedding','Redis','AI model'],[[0,1,'how to stop an order?','Ravi uses other words.'],[1,2,'text','Embedding again.'],[2,1,'1,536 numbers','Close to Asha’s numbers.'],[1,3,'VSIM: anything close?','Look.'],[3,1,'q1, score 0.90','Above our line of 0.85.'],[1,3,'GET answer:q1','Has the answer expired? No.'],[1,0,'answer','Ravi gets it quickly. The model was not used.','ok']]]]);
+{const mk=(n,m,s,k)=>Array.from({length:n},(_,i)=>{const u=(i+.5)/n,z=Math.tan((u-.5)*2.6)*.62;return Math.min(.99,Math.max(.55,m+z*s+((i*7919+k)%13-6)*.0006))}),A=mk(100,.905,.03,3),B=mk(100,.77,.042,8);calc('th','200 marked pairs',[['t','The line',60,98,1,85,'',x=>(x/100).toFixed(2)]],v=>{const t=v.t/100,bins=22,h=a=>{const b=Array(bins).fill(0);a.forEach(x=>b[Math.min(bins-1,Math.floor((x-.55)/.45*bins))]++);return b},ha=h(A),hb=h(B),ok=A.filter(x=>x>=t).length,bad=B.filter(x=>x>=t).length,X=(t-.55)/.45*100;return `<div style="position:relative;display:grid;grid-template-columns:repeat(${bins},1fr);gap:2px;height:150px;align-items:end;border-bottom:2px solid var(--ink)">${ha.map((a,i)=>`<div style="display:flex;flex-direction:column;justify-content:flex-end;height:100%"><div style="height:${hb[i]*4.2}%;background:var(--red);opacity:.75"></div><div style="height:${a*4.2}%;background:var(--teal)"></div></div>`).join('')}<div style="position:absolute;left:${X}%;top:0;bottom:0;width:4px;background:var(--or)"></div></div><div style="display:flex;justify-content:space-between;font-size:14px"><span>0.55 different</span><span>1.00 same</span></div>`+two([big('Good matches reused',ok+' of 100'),big('Wrong answers given',bad+' of 100')])+S(bad>5?'Too many wrong answers. Move the line to the right.':ok<40?'Very safe, but you save little.':'A fair balance. For medical or money questions, go even stricter or don’t reuse at all.')},'Made-up pairs, to show the idea. Teal = same meaning, red = different meaning.')}
+calc('cost','Money and waiting time',[['q','Questions a day',1000,1000000,1000,200000],['h','Answered from the cache',0,80,1,35,'%'],['c','Cost of one model answer, in paise',1,300,1,40]],v=>{const a=v.q*v.c/100,over=v.q*.0002+600,b=a*(1-v.h/100)+over,t=2.5,avg=v.h/100*.2+(1-v.h/100)*(t+.15);return bar('Without cache, per day',a/Math.max(a,b)*100,'₹'+fmt(a),'red')+bar('With cache, per day',b/Math.max(a,b)*100,'₹'+fmt(b),'teal')+two([big('Saved in a month',(a>b?'₹':'−₹')+fmt(Math.abs(a-b)*30)),big('Average wait',avg.toFixed(1)+' s')])+S(b>a?'The cache costs more than it saves here. Don’t build it.':`You break even when about ${(over/a*100).toFixed(1)}% of questions are found in the cache.`)},'Assumes 2.5 s for a model answer, 0.2 s from the cache, a small embedding fee, and ₹600 a day for Redis. Put in your own numbers.');
+{const p=[];let s=11;const rn=()=>(s=(s*16807)%2147483647)/2147483647;for(let i=0;i<60;i++)p.push([30+rn()*640,25+rn()*270]);const T=[600,240],ds=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);const L2=[0,1,2,3,4,5],L1=Array.from({length:20},(_,i)=>i),L0=p.map((_,i)=>i);const nb=(i,L,k)=>L.filter(j=>j!=i).sort((a,b)=>ds(p[a],p[i])-ds(p[b],p[i])).slice(0,k);let cur=L2.slice().sort((a,b)=>ds(p[b],T)-ds(p[a],T))[0],lv=2,path=[cur],seen=new Set([cur]),end;const best=L0.slice().sort((a,b)=>ds(p[a],T)-ds(p[b],T))[0];const start=cur;H('hn','<h3>Drive to the nearest dish</h3><div class="scroll" id="hnv"></div><div class="row"><button class="go" id="hnn">Next jump</button><button id="hnr">Start again</button></div><p class="say" id="hns"></p>');const d=t=>{const S_=[L0,L1,L2][lv];H('hnv',`<svg viewBox="0 0 700 320" style="width:100%;min-width:560px" role="img" aria-label="Points connected as a graph"><rect width="700" height="320" rx="14" fill="var(--soft)"/>${S_.map(i=>nb(i,S_,[4,4,5][lv]).map(j=>`<path d="M${p[i]}L${p[j]}" stroke="var(--line)" stroke-width="${lv+1}"/>`).join('')).join('')}${p.map((q,i)=>`<circle cx="${q[0]}" cy="${q[1]}" r="${S_.includes(i)?6:2.5}" fill="${seen.has(i)?'var(--teal)':'var(--or)'}"/>`).join('')}<path d="M${path.map(i=>p[i]).join('L')}" fill="none" stroke="var(--teal)" stroke-width="5"/><circle cx="${T[0]}" cy="${T[1]}" r="11" fill="none" stroke="var(--red)" stroke-width="4"/><text x="${T[0]}" y="${T[1]+30}" text-anchor="middle" font-size="15" font-weight="800">your question</text></svg>`);say('hns',t+` Points looked at: ${seen.size} of 60.`);$('hnn').disabled=end};const init=()=>{cur=start;lv=2;path=[cur];seen=new Set([cur]);end=false;d('Top level: only a few points and long roads.')};$('hnn').onclick=()=>{const S_=[L0,L1,L2][lv],n=nb(cur,S_,[4,4,5][lv]);n.forEach(i=>seen.add(i));const b=n.sort((a,b)=>ds(p[a],T)-ds(p[b],T))[0];if(ds(p[b],T)<ds(p[cur],T)){cur=b;path.push(b);return d('Jump to the neighbour that is closest to the question.')}if(lv){lv--;return d(lv?'No closer neighbour here. Go down one level: more points, shorter roads.':'Down to the street level: every point is here.')}end=true;d(cur==best?'Arrived. No neighbour is closer, and this really is the nearest.':'Arrived at a good one, but not the very best. That is the price of the shortcut. Real HNSW keeps several candidates to avoid this.')};$('hnr').onclick=init;init()}
+calc('vm','Vector memory',[['n','Pieces of text, in millions',.1,50,.1,2],['d','Numbers in each vector',256,3072,256,1536],['b','Bytes for each number',0,2,1,0,'',x=>['4 (full)','2 (half)','1 (small)'][x]]],v=>{const b=[4,2,1][v.b],raw=v.n*1e6*v.d*b,t=raw*1.2;return two([big('Only the numbers',bytes(raw)),big('With roads and labels, about',bytes(t)),big('With one replica',bytes(t*2))])+S(`${v.n} million × ${fmt(v.d)} × ${b} = ${bytes(raw)}. ${v.b==2?'1 byte loses a little accuracy. Vector sets use this by default.':'Fewer or smaller numbers save memory, and cost a little accuracy.'}${t>1e11?' At this size, compare with a disk-based vector database.':''}`)});
+calc('grow','A long chat gets expensive',[['n','Messages back and forth',2,60,1,20],['t','Tokens in each',50,500,10,200],['k','With memory: keep the last',2,12,1,4]],v=>{let a=0,b=0;const A=[],B=[];for(let i=1;i<=v.n;i++){const x=i*v.t,y=Math.min(i,v.k)*v.t+(i>v.k?150:0);a+=x;b+=y;A.push(x);B.push(y)}const m=A[A.length-1];return `<div style="display:flex;align-items:flex-end;gap:2px;height:130px;margin-top:12px">${A.map((x,i)=>`<div style="flex:1;height:${x/m*100}%;background:var(--soft);border:1px solid var(--or);display:flex;align-items:flex-end"><div style="width:100%;height:${B[i]/x*100>100?100:B[i]/x*100}%;background:var(--teal)"></div></div>`).join('')}</div>`+two([big('Send everything',fmt(a)+' tokens'),big('Last few + summary',fmt(b)+' tokens')])+S(`Message ${v.n} alone sends ${fmt(m)} tokens if you send everything. Twice as many messages means about four times the total.`)},'Outline = everything, teal = last few messages plus a 150-token summary.');
+calc('pack','Pack the suitcase',[['w','Tokens you want to spend',2000,16000,500,6000],['h','Chat so far',0,20000,250,7000],['r','Company notes found',0,6000,250,2500]],v=>{const must=[['Rules + allergy',400],['New question',150],['Room for the answer',800]];let left=v.w-1350;const s=Math.min(200,v.h>left-v.r?200:0);left-=s;const r=Math.min(v.r,Math.max(0,left*.6));left-=r;const h=Math.min(v.h,Math.max(0,left)),I=[...must,['Summary',s],['Notes',r],['Latest messages',h]];const C=['#24150c','#8f2f09','#7a6a60','#0b6e69','#3c8f89','#d9480f'];return `<div style="display:flex;height:52px;border-radius:10px;overflow:hidden;margin:12px 0;background:var(--soft)">${I.map((x,i)=>`<div style="width:${x[1]/v.w*100}%;background:${C[i]}"></div>`).join('')}</div>`+I.map((x,i)=>`<span class="chip"><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${C[i]}"></span> ${x[0]}: ${fmt(x[1])}</span>`).join('')+S(h<v.h?`${fmt(v.h-h)} old tokens did not fit. The summary stands in for them.`:'Everything fits. No need to shorten.')},'Order: rules, new question, room for the answer, then notes, and last the newest messages first.');
+seq('tk','Hold, use, return',[['One call',['Partner','Gateway','Redis bucket','AI model'],[[0,1,'3,000 in, max 2,000 out','The partner sends a request.'],[1,2,'hold 5,000','The most it can cost is 3,000 + 2,000.'],[2,1,'ok, 5,000 left','The bucket had 10,000.'],[1,3,'call','Now ask the model.'],[3,1,'answer: 400 tokens','It was short. Really used: 3,400.'],[1,2,'return 1,600','5,000 − 3,400. Give back the change.','ok'],[1,0,'answer','6,600 are left for the next call.']]],['The call fails',['Partner','Gateway','Redis bucket','AI model'],[[1,2,'hold 5,000','Held.'],[1,3,'call','Ask the model.'],[3,1,'error 500','It fails.','bad'],[1,2,'return 5,000','Nothing was used, so return everything.','ok'],[1,1,'if we crash…','If the gateway crashes before returning, the bucket refills by itself with time.']]]]);
+{H('ag','<h3>An agent stuck in a loop</h3><div id="agv"></div><div class="row"><button class="go" id="agn">Next step</button><button id="agm">Run all night</button><button id="agr">Start again</button></div><p class="say" id="ags"></p>');let u,n,stop;const T=['searches the menu','reads the page','is not sure, searches again','reads the same page'];const d=t=>{H('agv',bar('Spent today',u/5,`₹${u} of ₹500`,u>=400?'red':'or')+two([big('Steps',n),big('State',stop?'Stopped':u>=400?'Warning':'Running')]));say('ags',t);$('agn').disabled=$('agm').disabled=stop},step=()=>{if(u+45>500){stop=1;return 'The next step costs ₹45 and does not fit. The agent is stopped, and a person is told.'}u+=45;n++;return `The agent ${T[n%4]}. ₹45.${u>=400?' 80% is used, so we warn the owner.':''}`};$('agn').onclick=()=>d(step());$('agm').onclick=()=>{let t;while(!stop)t=step();d(t+` Without a budget, 8 hours at one step every 10 seconds would cost ₹${fmt(2880*45)}.`)};$('agr').onclick=()=>{u=n=stop=0;d('Press Next step, or let it run all night.')};$('agr').onclick()}
+quiz('qz',[['“Where is my order?” Should the answer go into the shared semantic cache?',['No, it is personal and changes','Yes, many people ask it','Yes, for one hour'],'Another customer would get the wrong order.'],['Users get answers to slightly different questions. What do you change first?',['Make the threshold stricter','Make the TTL longer','Use more tokens'],'Fewer matches, but correct ones.'],['You move to a new embedding model. What about the old vectors?',['Embed everything again','Keep them, they are only numbers','Mix both'],'Numbers from two models can’t be compared.'],['A chat has 60 long messages. What do you send?',['Last few + summary + fixed facts','All 60','Only the last one'],'It saves tokens and keeps the thread.'],['Where do you keep “allergic to peanuts”?',['In a fixed field, sent every time','In the vector search only','In the summary only'],'Safety must not depend on a search.'],['You hold 5,000 tokens and the call uses 3,400. What next?',['Return 1,600','Keep all 5,000','Hold 5,000 more'],'Like the petrol pump.'],['What stops an agent that loops slowly all night?',['A daily money budget','A limit on requests per second','A Bloom filter'],'A slow loop stays under each per-second limit.']]);
+
+}
+</script></body></html>

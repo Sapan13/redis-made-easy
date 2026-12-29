@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sessions, limits, locks and queues</title>
+<meta name="claude:search" content="A beginner lesson on coordinating many servers with Redis: login sessions, rate limiting, distributed locks, fencing, reliable job queues, delayed jobs and safe retries. Readers play with four rate limiters, step through a broken lock and a crashed worker, and read runnable Python with real output. Orange and white.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a120d);--ink:light-dark(#24150c,#f8ebe1);--mute:light-dark(#6b5548,#c9b1a1);--or:light-dark(#d9480f,#ff8a4c);--field:light-dark(#d9480f,#8f2f09);--soft:light-dark(#fff0e6,#2b1c13);--line:light-dark(#eccfbd,#513525);--teal:light-dark(#0b6e69,#5cc9c1);--tsoft:light-dark(#dff3f1,#12322f);--red:light-dark(#b3142c,#ff8c9b);--rsoft:light-dark(#ffe6e9,#3d161c);--code:#24150c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:64px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.12;margin:0 0 .5em;text-wrap:balance}h1{font-size:clamp(36px,6vw,52px)}h2{font-size:clamp(29px,4.4vw,40px)}h3{font-size:24px;margin-top:1.6em}
+p{margin:0 0 1em}p,li{max-width:70ch}li{margin-bottom:.45em}a{color:var(--or)}
+.band{padding:clamp(40px,6vw,76px) max(5vw,16px)}.in{max-width:1080px;margin:auto}.tint{background:var(--soft)}
+pre,.scroll{overflow-x:auto}pre{background:var(--code);color:#fbeee4;font:14px/1.6 "JetBrains Mono",monospace;padding:18px;border-radius:12px;margin:0 0 1em}code{font:.88em "JetBrains Mono",monospace;overflow-wrap:anywhere}pre code{font:inherit;overflow-wrap:normal}pre i{color:#ffb48a;font-style:normal}
+.out{background:#0c2b29;color:#d8f5f2}
+.note{border-radius:14px;padding:18px 20px;margin:1.3em 0}.note p:last-child{margin:0}.note b:first-child{display:block;font-size:18px;margin-bottom:4px}
+.ana{background:var(--soft)}.tint .ana{background:var(--bg)}.real{background:var(--tsoft)}.warn{background:var(--rsoft)}
+.sim{background:var(--bg);border:2px solid var(--or);border-radius:18px;padding:clamp(16px,3vw,28px);margin:1.6em 0}.sim h3{margin-top:0}
+button,select,input[type=number]{font:600 16px Manrope,sans-serif;min-height:44px;border-radius:10px;border:1.5px solid var(--or);background:var(--bg);color:var(--ink);padding:8px 15px;cursor:pointer}button:hover{background:var(--soft)}button.on,button.go{background:var(--field);color:#fff}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--or)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:.8em 0}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:22px}.big{font:600 clamp(28px,5vw,42px)/1.1 Fraunces,serif;color:var(--or);display:block}
+.say{min-height:3.4em;background:var(--soft);border-radius:10px;padding:12px 14px;margin:.8em 0 0}
+table{border-collapse:collapse;width:100%;font-size:15.5px;margin:0 0 1.2em}th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}th{color:var(--mute)}
+figure{margin:1.6em 0}figure svg{width:100%;min-width:660px;height:auto;display:block}figcaption{color:var(--mute);font-size:15px;margin-top:8px}svg text{font-family:Manrope,sans-serif;fill:var(--ink)}
+nav{background:var(--bg);border-bottom:1px solid var(--line);z-index:5}nav div{display:flex;gap:20px;padding:12px max(5vw,16px);overflow-x:auto}nav a{flex:none;text-decoration:none;color:var(--ink);font-weight:600;font-size:15px}@media(min-width:900px){nav{position:sticky;top:0}}
+details{border-bottom:1px solid var(--line);padding:12px 0}summary{cursor:pointer;font-weight:800;min-height:32px}details p{margin:.6em 0}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0 3px 7.5em}.stack td::before{content:attr(data-l);float:left;width:7em;margin-left:-7.5em;color:var(--mute);font-weight:600}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i++;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<style>header.h{background:var(--field);color:#fff}header.h .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:32px;align-items:center}header.h .by{font-weight:800}.pic{background:#fff4ec;color:#24150c;border-radius:20px;padding:18px}.pic svg{width:100%;height:auto;display:block}.pic svg text{fill:#24150c}.pic p{margin:.6em 0 0;font-size:15.5px}.pic button{background:#fff;color:#24150c;border-color:#d9480f}.pic button:hover{background:#ffd9c2}
+.sq svg{width:100%;height:auto;display:block}.chip{display:inline-block;background:var(--soft);border:1.5px solid var(--or);border-radius:8px;padding:6px 10px;margin:3px;font-weight:600;font-size:15px}.chip.t{background:var(--tsoft);border-color:var(--teal)}.chip.r{background:var(--rsoft);border-color:var(--red)}.grid{display:grid;gap:4px}</style></head><body>
+<header class="h band"><div class="in"><div><h1>Many servers, one set of rules</h1><p>One server can keep notes in its own memory. Fifty servers cannot. They need one shared place for “who is logged in”, “who asked too often” and “who is doing this job”.</p><p>TiffinGo now runs on fifty servers. Any of them may receive Asha's next tap. Redis is their shared notice board.</p><p class="by">Shivank Agrawal<br>Future with Shivank</p></div><div class="pic" id="pic"><h3 style="margin-top:0">A toll gate with a bucket of tokens</h3><div id="tbk"></div><div class="row"><button id="tb1">Send 1 request</button><button id="tb5">Send 5 quickly</button></div><p id="tbs" aria-live="polite" style="min-height:3em"></p></div></div></header>
+<nav aria-label="Sections"><div><a href="#sessions">Sessions</a><a href="#limits">Rate limits</a><a href="#locks">Locks</a><a href="#queues">Job queues</a><a href="#later">Do it later</a><a href="#once">Pay once</a><a href="#practice">Practice</a></div></nav>
+<section class="band" id="sessions" style="--figbg:var(--bg)"><div class="in"><h2>Sessions: the cloakroom token</h2><p>When Asha logs in, the server must remember her. If the note stays inside server 3 and her next tap goes to server 8, she looks like a stranger. So we keep the note in Redis and give her a token.</p><div class="note ana"><b>The cloakroom</b><p>You hand over your coat and get token 58. The token itself is worthless paper. The coat stays inside. If you lose the token, they can cancel it. A <strong>session ID</strong> is that token.</p></div><div class="sim" id="ses"></div><ul><li><strong>ID:</strong> long and random (at least 128 bits). Never <code>user42</code>, because someone would try <code>user43</code>.</li><li><strong>Data:</strong> a hash with user, start time and device. Keep it small. No passwords or card numbers.</li><li><strong>Cookie:</strong> send only the ID, with <code>HttpOnly</code> (scripts can't read it), <code>Secure</code> (HTTPS only) and <code>SameSite</code>.</li></ul><p><code>login</code> makes the token and the hash together. <code>who_is</code> reads it, checks the 7-day limit, and restarts the 30 minutes. The set <code>user:asha:sessions</code> remembers all her devices.</p><pre><code>def sessions():
+    """Log in, stay active, log out everywhere"""
+    def login(user):
+        sid = secrets.token_urlsafe(32)              <i># long and impossible to guess</i>
+        with r.pipeline() as p:                      <i># all steps together</i>
+            p.hset(f"sess:{sid}", mapping={"user": user, "started": int(time.time())})
+            p.expire(f"sess:{sid}", 1800)            <i># 30 minutes without activity</i>
+            p.sadd(f"user:{user}:sessions", sid)
+            p.execute()
+        return sid
+
+    def who_is(sid):
+        data = r.hgetall(f"sess:{sid}")
+        if not data:
+            return None
+        if time.time() - int(data["started"]) &gt; 7 * 86400:   <i># 7 days, no matter what</i>
+            r.delete(f"sess:{sid}")
+            return None
+        r.expire(f"sess:{sid}", 1800)                <i># active, so restart the 30 minutes</i>
+        return data["user"]
+
+    phone, laptop = login("asha"), login("asha")
+    print("phone session :", phone[:12] + "...", "-&gt;", who_is(phone))
+    for sid in r.smembers("user:asha:sessions"):     <i># "log out of all devices"</i>
+        r.unlink(f"sess:{sid}")
+    r.delete("user:asha:sessions")
+    print("after log out :", who_is(phone), who_is(laptop))</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>phone session : _MWuCE1RdTY5... -&gt; asha
+after log out : None None</code></pre><h3>Two clocks, not one</h3><ul><li><strong>Idle clock:</strong> 30 minutes without a tap, and you are out. Every tap restarts it.</li><li><strong>Hard clock:</strong> 7 days after login, you are out, even if active. Otherwise a stolen token that keeps tapping would live forever.</li></ul><p>Restarting the TTL on every tap is a write each time. To save work, restart it only if less than half is left.</p><h3>Four security habits</h3><ol><li>Make a <strong>new ID after login</strong>. Otherwise an attacker can plant an ID before login and use it after. This is called session fixation.</li><li>After a password change, <strong>remove all sessions</strong> of that user.</li><li>Put Redis on a private network, with a password (ACL) and encryption (TLS). Whoever can read Redis can become any user.</li><li>Never print session IDs in logs.</li></ol><h3>What if Redis is down?</h3><p>Then nobody can prove they are logged in. That hurts more than an empty cache. So use a replica that can take over, never let sessions be evicted (keep them on their own Redis with <code>noeviction</code>, or give sessions a policy that suits them), and let public pages work without login.</p><table class="stack"><thead><tr><th></th><th>Session in Redis</th><th>JWT (signed pass)</th></tr></thead><tbody><tr><td>Where is the data?</td><td>In Redis</td><td>Inside the pass itself</td></tr><tr><td>Check needs Redis?</td><td>Yes, each time</td><td>No, only the signature</td></tr><tr><td>Log out now?</td><td>Easy: delete it</td><td>Hard: the pass is valid until it ends</td></tr><tr><td>Good for</td><td>Websites, banks, admin tools</td><td>Many small services, short-lived access</td></tr></tbody></table><p>Many teams use both: a JWT that lives 10 minutes, and a longer session in Redis that can be cancelled.</p></div></section><section class="band tint" id="limits" style="--figbg:var(--soft)"><div class="in"><h2>Rate limits: a fair turnstile</h2><p>Without limits, one broken script can use up everyone's share. A <strong>rate limiter</strong> says “at most 100 requests a minute for each person”. First decide <strong>who</strong> is counted: a user, an API key or an IP address. An office may share one IP, so don't be too strict there.</p><div class="sim" id="rl"></div><table class="stack"><thead><tr><th>Method</th><th>How it works</th><th>Good</th><th>Not so good</th></tr></thead><tbody><tr><td>Fixed window</td><td>One counter per minute</td><td>Simplest, one key</td><td>Double burst at the edge</td></tr><tr><td>Sliding log</td><td>Save the time of each request</td><td>Exact</td><td>Memory grows with the limit</td></tr><tr><td>Sliding counter</td><td>This minute + a part of the last one</td><td>Two small counters, nearly exact</td><td>A close estimate</td></tr><tr><td>Token bucket</td><td>Tokens drip in; each request takes one</td><td>Allows short bursts</td><td>Two settings to choose</td></tr><tr><td>Leaky bucket</td><td>Requests wait in line and leave at a steady pace</td><td>Protects a fragile partner</td><td>Adds waiting</td></tr></tbody></table><h3>The hole at the edge of a minute</h3><pre><code>def fixed_window():
+    """The hole at the edge of a minute"""
+    def allowed(user, now, limit=5):
+        key = f"rate:{user}:{int(now // 60)}"        <i># a new counter every minute</i>
+        count = r.incr(key)
+        if count == 1:
+            r.expire(key, 120)
+        return count &lt;= limit
+
+    late = sum(allowed("ravi", 59) for _ in range(5))
+    early = sum(allowed("ravi", 61) for _ in range(5))
+    print(f"at 0:59 -&gt; {late} allowed, at 1:01 -&gt; {early} allowed")
+    print("limit is 5 per minute, but", late + early, "passed in 2 seconds")</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>at 0:59 -&gt; 5 allowed, at 1:01 -&gt; 5 allowed
+limit is 5 per minute, but 10 passed in 2 seconds</code></pre><p>Five at the end of one minute and five at the start of the next. The rule says 5 a minute, but 10 passed in 2 seconds.</p><p>The next examples use small Lua scripts: a card with several steps that Redis runs without a gap. If Lua is new to you, first read the short part in <a href="00-start-here.html#lua">Lesson 0</a>.</p><h3>The sliding counter, worked out</h3><p>The limit is 100. Last minute had 80 requests. This minute has 30, and we are 15 seconds in. So 45 of the last 60 seconds belong to the old minute: 45 ÷ 60 = 0.75. Estimate: 80 × 0.75 + 30 = <strong>90</strong>. One more is fine.</p><pre><code>local still_counts = 1 - (now % window) / window       <i>-- 0.75 in our example</i>
+if old * still_counts + new + 1 &gt; limit then return 0 end
+redis.call('INCR', KEYS[1])                            <i>-- count this one</i></code></pre><h3>The token bucket, worked out</h3><p>The bucket holds 5 tokens and gets 10 new ones a second. Ravi sends 8 quick requests: 5 pass, 3 fail. After 0.25 seconds, 0.25 × 10 = 2.5 tokens have dripped in, so 2 more pass. We never need a timer to add tokens. We calculate them when someone asks.</p><pre><code>TOKEN_BUCKET = """
+local size, per_second, cost = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
+local t = redis.call('TIME')
+local now = t[1] + t[2] / 1000000
+local saved = redis.call('HMGET', KEYS[1], 'tokens', 'at')
+local tokens = tonumber(saved[1]) or size
+local at = tonumber(saved[2]) or now
+tokens = math.min(size, tokens + (now - at) * per_second)
+local ok = 0
+if tokens &gt;= cost then tokens = tokens - cost; ok = 1 end
+redis.call('HSET', KEYS[1], 'tokens', tokens, 'at', now)
+redis.call('EXPIRE', KEYS[1], math.ceil(size / per_second) * 2)
+return ok
+"""</code></pre><pre><code>def better_limiters():
+    """Closing the hole, three ways"""
+    log = r.register_script(SLIDING_LOG)
+    ok = [log(keys=["log:ravi"], args=[t, 60, 5, f"req{i}"])
+          for i, t in enumerate([59] * 5 + [61] * 5)]
+    print("sliding log     :", ok)
+
+    counter = r.register_script(SLIDING_COUNTER)
+    ok = [counter(keys=[f"cnt:ravi:{t // 60}", f"cnt:ravi:{t // 60 - 1}"], args=[t, 60, 5])
+          for t in [59] * 5 + [61] * 5]
+    print("sliding counter :", ok)
+
+    bucket = r.register_script(TOKEN_BUCKET)
+    ok = [bucket(keys=["bucket:ravi"], args=[5, 10, 1]) for _ in range(8)]
+    print("token bucket    :", ok, "&lt;- burst of 5")
+    time.sleep(0.25)
+    ok = [bucket(keys=["bucket:ravi"], args=[5, 10, 1]) for _ in range(4)]
+    print("0.25 s later    :", ok, "&lt;- 10 new tokens a second")</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>sliding log     : [1, 1, 1, 1, 1, 0, 0, 0, 0, 0]
+sliding counter : [1, 1, 1, 1, 1, 0, 0, 0, 0, 0]
+token bucket    : [1, 1, 1, 1, 1, 0, 0, 0] &lt;- burst of 5
+0.25 s later    : [1, 1, 0, 0] &lt;- 10 new tokens a second</code></pre><h3>Why a script and not normal commands?</h3><p>“Read, decide, write” is three steps. If two servers read 99 at the same time, both allow number 100. A Lua script runs as one piece. In a cluster, all keys of one script must live on the same server, so put the user in braces: <code>{ravi}:rate:…</code>.</p><h3>What do you tell the refused person?</h3><ul><li>Status <strong>429 Too Many Requests</strong>, with <code>Retry-After: 12</code>.</li><li>Headers with the limit and what is left, so good programs slow down by themselves.</li></ul><div class="note warn"><b>And if Redis does not answer?</b><p>Decide before it happens. <strong>Let them in</strong> (fail open) for normal pages: a short time without limits is better than a closed shop. <strong>Keep them out</strong> (fail closed) for OTP guesses and payments. A nice middle: each server uses a small limit in its own memory until Redis is back.</p></div></div></section><section class="band" id="locks" style="--figbg:var(--bg)"><div class="in"><h2>Locks: only one at a time</h2><p>Every night one server must send the restaurant payout file. If two servers do it, the bank gets two files. We need a key to the room.</p><pre><code>SET lock:payout token-A NX PX 30000</code></pre><p><strong>NX</strong>: only if nobody has it. <strong>PX 30000</strong>: gives itself back after 30 seconds, in case we crash. <strong>token-A</strong>: a random text that says “this one is mine”.</p><h3>Never return someone else's key</h3><div class="sim" id="lk"></div><p>The release script asks “is it still my token?” and deletes only then. Since Redis 8.4 there is a single command for this: <code>DELEX lock:payout IFEQ token-A</code>.</p><pre><code>def locks():
+    """Whose lock is it anyway?"""
+    release = r.register_script("""
+        if redis.call('GET', KEYS[1]) == ARGV[1] then
+          return redis.call('DEL', KEYS[1])
+        end
+        return 0""")
+    r.set("lock:order:77", "token-A", nx=True, px=50)
+    print("A gets the lock for 50 ms, then freezes")
+    time.sleep(0.08)
+    print("B gets it       :", r.set("lock:order:77", "token-B", nx=True, px=5000))
+    print("A wakes, releases with its token:", release(keys=["lock:order:77"], args=["token-A"]))
+    print("B still holds it:", r.get("lock:order:77"))
+    r.delete("lock:order:77")                      <i># what plain DEL would have done</i>
+    print("after plain DEL :", r.get("lock:order:77"), "&lt;- anyone can enter now")</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>A gets the lock for 50 ms, then freezes
+B gets it       : True
+A wakes, releases with its token: 0
+B still holds it: token-B
+after plain DEL : None &lt;- anyone can enter now</code></pre><h3>How long should the lock live?</h3><p>Measure the job. If 99 of 100 runs finish in 8 seconds, choose about 3 times that. Too short: it runs out while you work. Too long: after a crash everybody waits. For long jobs, renew the lock every 10 seconds <strong>while the work is really moving</strong>, and only if the token is still yours.</p><h3>Can I trust it completely? No.</h3><p>A lock with a timer has one hole that no setting can close. A server can freeze (a long garbage-collection pause, a paused virtual machine) and wake up believing it still has the lock. Also, if Redis fails over at a bad moment, the new main server may not know about the lock.</p><div class="note ana"><b>Hotel room</b><p>Your booking ends at 11:00. You oversleep until 12:00. The hotel has already given the room to another guest. Your belief “this is my room” is honest, and wrong.</p></div><h3>The fix: numbered tickets</h3><p>Each time the lock is given, also give a number that only goes up. The place being protected remembers the highest number it has seen and refuses anything lower. This number is called a <strong>fencing token</strong>.</p><pre><code>def fencing():
+    """A numbered ticket stops the sleepy worker"""
+    file = {"text": "", "last_ticket": 0}
+
+    def write(ticket, text):
+        if ticket &lt; file["last_ticket"]:
+            return "REJECTED (old ticket)"
+        file.update(text=text, last_ticket=ticket)
+        return "saved"
+
+    a = r.incr("fence:file")                       <i># A gets the lock and ticket 1</i>
+    b = r.incr("fence:file")                       <i># A froze; B gets ticket 2</i>
+    print(f"B writes with ticket {b}:", write(b, "B's work"))
+    print(f"A wakes up, ticket {a}  :", write(a, "A's old work"))</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>B writes with ticket 2: saved
+A wakes up, ticket 1  : REJECTED (old ticket)</code></pre><p>This only works if the file, database or service checks the number. If it can check, great. If it cannot (say, an outside email service), make the job safe to do twice.</p><h3>What is Redlock?</h3><p>Redlock asks five separate Redis servers for the lock. You have it if at least three say yes, quickly enough. It survives a server crash better. But a frozen owner can still wake up late, so experts have argued about it for years. The simple advice:</p><table class="stack"><thead><tr><th>If two people hold the lock…</th><th>Use</th></tr></thead><tbody><tr><td>Some work is wasted (cache rebuild, a report made twice)</td><td>One Redis lock. Simple and enough</td></tr><tr><td>Money or data goes wrong</td><td>Let the database decide, or use fencing tokens, or a system built for this such as etcd or ZooKeeper</td></tr></tbody></table></div></section><section class="band tint" id="queues" style="--figbg:var(--soft)"><div class="in"><h2>Queues: nobody's order is forgotten</h2><p>Sending a receipt email takes two seconds. Don't make Asha wait. Put a job in a queue, answer her now, and let a <strong>worker</strong> do it.</p><figure><div class="scroll"><svg viewBox="0 0 900 330" role="img" aria-label="A job is always in exactly one place, so it can always be found."><path d="M145 95L195 95" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M205.0 95.0L191.0 102.0L191.0 88.0Z" fill="var(--or)"/><path d="M385 95L455 95" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M465.0 95.0L451.0 102.0L451.0 88.0Z" fill="var(--or)"/><path d="M655 95L725 95" stroke="var(--teal)" stroke-width="3" fill="none"/><path d="M735.0 95.0L721.0 102.0L721.0 88.0Z" fill="var(--teal)"/><path d="M560 135L560 215" stroke="var(--red)" stroke-width="3" fill="none"/><path d="M560.0 225.0L553.0 211.0L567.0 211.0Z" fill="var(--red)"/><path d="M498 225L366 140" stroke="var(--red)" stroke-width="3" fill="none"/><path d="M357.4 135.0L372.9 136.7L365.4 148.5Z" fill="var(--red)"/><path d="M655 265L725 265" stroke="var(--red)" stroke-width="3" fill="none"/><path d="M735.0 265.0L721.0 272.0L721.0 258.0Z" fill="var(--red)"/><rect x="10" y="60" width="130" height="70" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="75.0" y="101" text-anchor="middle" font-size="16.5" font-weight="700" >App</text><rect x="210" y="60" width="170" height="70" rx="12" fill="var(--field)" stroke="var(--field)" stroke-width="2"/><text x="295.0" y="90" text-anchor="middle" font-size="16.5" font-weight="700" style="fill:#fff">q:new</text><text x="295.0" y="112" text-anchor="middle" font-size="16.5" font-weight="500" style="fill:#fff">waiting</text><rect x="470" y="60" width="180" height="70" rx="12" fill="var(--soft)" stroke="var(--or)" stroke-width="2"/><text x="560.0" y="90" text-anchor="middle" font-size="16.5" font-weight="700" >q:doing</text><text x="560.0" y="112" text-anchor="middle" font-size="16.5" font-weight="500" >being done</text><rect x="740" y="60" width="150" height="70" rx="12" fill="var(--tsoft)" stroke="var(--teal)" stroke-width="2"/><text x="815.0" y="90" text-anchor="middle" font-size="16.5" font-weight="700" >Finished</text><text x="815.0" y="112" text-anchor="middle" font-size="16.5" font-weight="500" >removed</text><rect x="470" y="230" width="180" height="70" rx="12" fill="var(--rsoft)" stroke="var(--red)" stroke-width="2"/><text x="560.0" y="260" text-anchor="middle" font-size="16.5" font-weight="700" >Helper</text><text x="560.0" y="282" text-anchor="middle" font-size="16.5" font-weight="500" >finds late jobs</text><rect x="740" y="230" width="150" height="70" rx="12" fill="var(--rsoft)" stroke="var(--red)" stroke-width="2"/><text x="815.0" y="260" text-anchor="middle" font-size="16.5" font-weight="700" >q:dead</text><text x="815.0" y="282" text-anchor="middle" font-size="16.5" font-weight="500" >failed 3 times</text><text x="175" y="84" text-anchor="middle" font-size="14.5" font-weight="600" paint-order="stroke" stroke="var(--figbg)" stroke-width="6">add</text><text x="425" y="84" text-anchor="middle" font-size="14.5" font-weight="600" paint-order="stroke" stroke="var(--figbg)" stroke-width="6">take</text><text x="695" y="84" text-anchor="middle" font-size="14.5" font-weight="600" paint-order="stroke" stroke="var(--figbg)" stroke-width="6">done</text><text x="572" y="185" text-anchor="start" font-size="14.5" font-weight="600" paint-order="stroke" stroke="var(--figbg)" stroke-width="6">late?</text><text x="428" y="161" text-anchor="middle" font-size="14.5" font-weight="600" paint-order="stroke" stroke="var(--figbg)" stroke-width="6">try again</text></svg></div><figcaption>A job is always in exactly one place, so it can always be found.</figcaption></figure><ul><li><strong>Take:</strong> <code>LMOVE</code> moves the job from <code>q:new</code> to <code>q:doing</code> in one step. We also write a deadline in a sorted set.</li><li><strong>Done:</strong> remove it from both.</li><li><strong>Helper</strong> (often called a reaper): every few seconds, look for jobs past their deadline and put them back.</li><li><strong>Dead letters:</strong> a job that fails 3 times may be broken. Put it aside for a human, or it will come back forever. Such a job is called a <strong>poison job</strong>.</li></ul><div class="sim" id="rq"></div><p>Two short scripts do the work. <code>take</code> moves a job and writes its deadline. <code>put_back</code> finds late jobs, adds 1 to <code>tries</code>, and sends each one to <code>q:new</code> or <code>q:dead</code>.</p><pre><code>def reliable_queue():
+    """A cook crashes. Another one finishes the order."""
+    r.rpush("q:new", *[json.dumps({"id": i, "tries": 0}) for i in (77, 78)])
+    take = r.register_script("""
+        local job = redis.call('LMOVE', KEYS[1], KEYS[2], 'LEFT', 'RIGHT')
+        if job then redis.call('ZADD', KEYS[3], ARGV[1], job) end
+        return job""")
+    put_back = r.register_script("""
+        local late = redis.call('ZRANGE', KEYS[3], '-inf', ARGV[1], 'BYSCORE')
+        for _, raw in ipairs(late) do
+          redis.call('LREM', KEYS[2], 1, raw)
+          redis.call('ZREM', KEYS[3], raw)
+          local job = cjson.decode(raw)
+          job.tries = job.tries + 1
+          local where = KEYS[1]
+          if job.tries &gt;= 3 then where = KEYS[4] end
+          redis.call('RPUSH', where, cjson.encode(job))
+        end
+        return #late""")
+    keys = ["q:new", "q:doing", "q:deadline", "q:dead"]
+
+    job = take(keys=keys, args=[time.time() + 0.1])   <i># must finish in 0.1 s</i>
+    print("Ravi takes      :", job, "and crashes")
+    time.sleep(0.15)
+    print("late jobs found :", put_back(keys=keys, args=[time.time()]))
+    while job := take(keys=keys, args=[time.time() + 30]):
+        with r.pipeline() as p:                       <i># finished: remove both records</i>
+            p.lrem("q:doing", 1, job)
+            p.zrem("q:deadline", job)
+            p.execute()
+        print("Meena finishes  :", job)
+    print("left in progress:", r.llen("q:doing"))</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>Ravi takes      : {"id": 77, "tries": 0} and crashes
+late jobs found : 1
+Meena finishes  : {"id": 78, "tries": 0}
+Meena finishes  : {"id":77,"tries":1}
+left in progress: 0</code></pre><div class="note warn"><b>At least once</b><p>Ravi may finish the job and crash before telling Redis. Then Meena does it again. So a queue promises “at least once”, not “exactly once”. Write jobs so that doing them twice is harmless.</p></div><h3>Good habits</h3><ul><li>Put only an ID in the job, not a 2 MB picture.</li><li>Make the deadline longer than the slowest normal job, or let long jobs extend it.</li><li>On shutdown, stop taking new jobs, finish the current one, then leave.</li><li>Don't keep queues on a Redis that evicts keys.</li><li>Watch the length of <code>q:new</code> and the age of its oldest job. If both grow, add workers.</li></ul><p>Need several teams reading the same jobs, or a history? Use a stream (next lesson).</p></div></section><section class="band" id="later" style="--figbg:var(--bg)"><div class="in"><h2>Jobs with a clock</h2><p>“Remind Asha in 30 minutes if her cart is still full.” Use a sorted set. The score is the <strong>time to run</strong>.</p><div class="sim" id="dl"></div><pre><code>def delayed_jobs():
+    """Do this later"""
+    now = 1000
+    r.zadd("later", {"remind:asha": now + 30, "coupon:ravi": now + 5, "report": now + 3600})
+    claim = r.register_script("""
+        local due = redis.call('ZRANGE', KEYS[1], '-inf', ARGV[1], 'BYSCORE', 'LIMIT', 0, 10)
+        for _, job in ipairs(due) do
+          redis.call('ZREM', KEYS[1], job)
+          redis.call('RPUSH', KEYS[2], job)
+        end
+        return due""")
+    for t in (now, now + 10, now + 40):
+        print(f"clock {t}: due -&gt;", claim(keys=["later", "q:new"], args=[t]))
+    print("still waiting:", r.zrange("later", 0, -1))</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>clock 1000: due -&gt; []
+clock 1010: due -&gt; ['coupon:ravi']
+clock 1040: due -&gt; ['remind:asha']
+still waiting: ['report']</code></pre><p>The script finds due jobs and moves them to the work queue in one step. So even with ten schedulers running, each job moves only once.</p><h3>Try again, but wait longer each time</h3><p>If the SMS service is down, don't knock every second. Wait 1 s, 2 s, 4 s, 8 s, up to a limit. This is <strong>exponential backoff</strong>. Add randomness, so 1,000 failed jobs don't all return in the same second.</p><div class="sim" id="bo"></div><p>Use a separate retry line for each partner. If the SMS company is down, its waiting jobs must not block emails. Pause only that line, and let one test job through now and then.</p><h3>Every day at 9</h3><p>For repeating jobs, first add the next run, then do this one. Give each run its own name, such as <code>report:2026-12-24</code>, and use <code>SET … NX</code> on that name so it runs once.</p><div class="note warn"><b>Don't use key expiry as an alarm clock</b><p>Redis can send a message when a key expires. But the message may come late, because expiry is lazy, and it is lost if nobody is listening. Use the sorted set.</p></div></div></section><section class="band tint" id="once" style="--figbg:var(--soft)"><div class="in"><h2>Safe retries: five taps, one payment</h2><p>Asha taps Pay. The screen hangs. She taps again. And again. She must be charged once. The app sends the same <strong>idempotency key</strong> with each tap: a unique name for this one payment.</p><div class="note ana"><b>The lift button</b><p>Pressing it five times does not bring five lifts. The first press does the work. The others change nothing. That is what <strong>idempotent</strong> means.</p></div><div class="sim" id="idm"></div><pre><code>def pay_once():
+    """Five taps on Pay, one charge"""
+    charges = []
+
+    def pay(tap):
+        body = "order 77, 450 rupees"
+        claim = json.dumps({"state": "working", "body": body})
+        if r.set("idem:pay-77", claim, nx=True, ex=86400):
+            time.sleep(0.05)                          <i># talk to the bank</i>
+            charges.append(450)
+            r.set("idem:pay-77", json.dumps({"state": "done", "body": body, "receipt": "R-901"}),
+                  ex=86400)
+            return "charged, receipt R-901"
+        saved = json.loads(r.get("idem:pay-77"))
+        if saved["body"] != body:
+            return "error: same key, different request"
+        return saved.get("receipt") or "please wait, already working"
+
+    with ThreadPoolExecutor(5) as pool:
+        for answer in sorted(pool.map(pay, range(5))):
+            print(" tap -&gt;", answer)
+    print(" tap later -&gt;", pay(6))
+    print("bank charged", len(charges), "time")</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code> tap -&gt; charged, receipt R-901
+ tap -&gt; please wait, already working
+ tap -&gt; please wait, already working
+ tap -&gt; please wait, already working
+ tap -&gt; please wait, already working
+ tap later -&gt; R-901
+bank charged 1 time</code></pre><p>Three possible answers for a tap: “I'll do it” (first), “please wait” (someone is working on it), and “already done, here is the receipt”. Also compare the request. If the same key comes with a different amount, refuse it.</p><h3>The hard case</h3><p>The bank charges the card, and our server crashes before writing “done”. What now? Redis alone cannot know. So:</p><ul><li>Send the <strong>same key to the bank</strong>. Payment companies support this, so a repeat does not charge again.</li><li>Keep a <strong>unique rule in your database</strong> on the payment ID. That is the final judge. Redis is the quick front guard.</li><li>If a request fails safely (wrong card), release the key so that she can try again. If you don't know what happened, check with the bank first.</li></ul><div class="note real"><b>Same idea for messages</b><p>Payment companies may send you the same “paid” message twice. Save its ID with <code>SET seen:evt_901 1 NX EX 259200</code> (3 days). If the reply is <code>None</code>, you have already handled it. Keep the time longer than the sender's longest retry.</p></div></div></section><section class="band" id="practice" style="--figbg:var(--bg)"><div class="in"><h2>Practice</h2><div class="sim"><h3>What would you do?</h3><div id="qz"></div></div><h3>Say it in an interview</h3><details><summary>Why keep sessions in Redis and not in each server?</summary><p>Any server can then handle any request, and you can cancel a session at once. The price is that Redis must be highly available.</p></details><details><summary>Which rate limiter would you choose?</summary><p>A sliding counter for general limits, a token bucket when short bursts are fine or requests have different costs, and an exact log for small strict limits such as OTP attempts.</p></details><details><summary>Why does releasing a lock need a token?</summary><p>Your lock may have expired and now belong to someone else. A plain DEL would remove theirs.</p></details><details><summary>Is a Redis lock safe for money?</summary><p>Not alone. A paused owner can return late. Use a conditional update or unique rule in the database, or fencing tokens.</p></details><details><summary>How do you make a list queue reliable?</summary><p>LMOVE into a “doing” list with a deadline, a helper that returns late jobs, a try count, and a dead-letter list. Make jobs safe to repeat.</p></details><details><summary>How do you run a job at 7 pm?</summary><p>A sorted set with the run time as score. A worker takes due jobs with a script that moves them in one step.</p></details><details><summary>What is an idempotency key?</summary><p>A unique name for one action, sent with every retry. The first request does the work and saves the result. Later ones get the saved result.</p></details><h3>Run the lab</h3><p>The code is in <code>labs/lab4.py</code>.</p><div class="row"><button class="go" id="copy">Copy the full code</button><span id="copied" aria-live="polite"></span></div><details><summary>Show the full code</summary><pre id="full"><code>"""
+Redis course, Lesson 4: Sessions, limits, locks and queues
+Shivank Agrawal - Future with Shivank
+
+HOW TO RUN
+  1. Start a practice Redis (this lab deletes everything in it):
+         docker run --rm -p 6399:6379 redis:8.10
+  2. pip install redis
+  3. python lab4.py        -&gt; runs every experiment
+     python lab4.py 3      -&gt; runs only experiment 3
+"""
+import json
+import secrets
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import redis
+
+r = redis.Redis(host="localhost", port=6399, decode_responses=True)
+
+
+def sessions():
+    """Log in, stay active, log out everywhere"""
+    def login(user):
+        sid = secrets.token_urlsafe(32)              <i># long and impossible to guess</i>
+        with r.pipeline() as p:                      <i># all steps together</i>
+            p.hset(f"sess:{sid}", mapping={"user": user, "started": int(time.time())})
+            p.expire(f"sess:{sid}", 1800)            <i># 30 minutes without activity</i>
+            p.sadd(f"user:{user}:sessions", sid)
+            p.execute()
+        return sid
+
+    def who_is(sid):
+        data = r.hgetall(f"sess:{sid}")
+        if not data:
+            return None
+        if time.time() - int(data["started"]) &gt; 7 * 86400:   <i># 7 days, no matter what</i>
+            r.delete(f"sess:{sid}")
+            return None
+        r.expire(f"sess:{sid}", 1800)                <i># active, so restart the 30 minutes</i>
+        return data["user"]
+
+    phone, laptop = login("asha"), login("asha")
+    print("phone session :", phone[:12] + "...", "-&gt;", who_is(phone))
+    for sid in r.smembers("user:asha:sessions"):     <i># "log out of all devices"</i>
+        r.unlink(f"sess:{sid}")
+    r.delete("user:asha:sessions")
+    print("after log out :", who_is(phone), who_is(laptop))
+
+
+def fixed_window():
+    """The hole at the edge of a minute"""
+    def allowed(user, now, limit=5):
+        key = f"rate:{user}:{int(now // 60)}"        <i># a new counter every minute</i>
+        count = r.incr(key)
+        if count == 1:
+            r.expire(key, 120)
+        return count &lt;= limit
+
+    late = sum(allowed("ravi", 59) for _ in range(5))
+    early = sum(allowed("ravi", 61) for _ in range(5))
+    print(f"at 0:59 -&gt; {late} allowed, at 1:01 -&gt; {early} allowed")
+    print("limit is 5 per minute, but", late + early, "passed in 2 seconds")
+
+
+SLIDING_LOG = """
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1] - ARGV[2])
+if redis.call('ZCARD', KEYS[1]) &gt;= tonumber(ARGV[3]) then return 0 end
+redis.call('ZADD', KEYS[1], ARGV[1], ARGV[4])
+redis.call('EXPIRE', KEYS[1], ARGV[2])
+return 1
+"""
+
+
+SLIDING_COUNTER = """
+local now, window, limit = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
+local old = tonumber(redis.call('GET', KEYS[2]) or 0)
+local new = tonumber(redis.call('GET', KEYS[1]) or 0)
+local still_counts = 1 - (now % window) / window
+if old * still_counts + new + 1 &gt; limit then return 0 end
+redis.call('INCR', KEYS[1])
+redis.call('EXPIRE', KEYS[1], window * 2)
+return 1
+"""
+
+
+TOKEN_BUCKET = """
+local size, per_second, cost = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
+local t = redis.call('TIME')
+local now = t[1] + t[2] / 1000000
+local saved = redis.call('HMGET', KEYS[1], 'tokens', 'at')
+local tokens = tonumber(saved[1]) or size
+local at = tonumber(saved[2]) or now
+tokens = math.min(size, tokens + (now - at) * per_second)
+local ok = 0
+if tokens &gt;= cost then tokens = tokens - cost; ok = 1 end
+redis.call('HSET', KEYS[1], 'tokens', tokens, 'at', now)
+redis.call('EXPIRE', KEYS[1], math.ceil(size / per_second) * 2)
+return ok
+"""
+
+
+def better_limiters():
+    """Closing the hole, three ways"""
+    log = r.register_script(SLIDING_LOG)
+    ok = [log(keys=["log:ravi"], args=[t, 60, 5, f"req{i}"])
+          for i, t in enumerate([59] * 5 + [61] * 5)]
+    print("sliding log     :", ok)
+
+    counter = r.register_script(SLIDING_COUNTER)
+    ok = [counter(keys=[f"cnt:ravi:{t // 60}", f"cnt:ravi:{t // 60 - 1}"], args=[t, 60, 5])
+          for t in [59] * 5 + [61] * 5]
+    print("sliding counter :", ok)
+
+    bucket = r.register_script(TOKEN_BUCKET)
+    ok = [bucket(keys=["bucket:ravi"], args=[5, 10, 1]) for _ in range(8)]
+    print("token bucket    :", ok, "&lt;- burst of 5")
+    time.sleep(0.25)
+    ok = [bucket(keys=["bucket:ravi"], args=[5, 10, 1]) for _ in range(4)]
+    print("0.25 s later    :", ok, "&lt;- 10 new tokens a second")
+
+
+def locks():
+    """Whose lock is it anyway?"""
+    release = r.register_script("""
+        if redis.call('GET', KEYS[1]) == ARGV[1] then
+          return redis.call('DEL', KEYS[1])
+        end
+        return 0""")
+    r.set("lock:order:77", "token-A", nx=True, px=50)
+    print("A gets the lock for 50 ms, then freezes")
+    time.sleep(0.08)
+    print("B gets it       :", r.set("lock:order:77", "token-B", nx=True, px=5000))
+    print("A wakes, releases with its token:", release(keys=["lock:order:77"], args=["token-A"]))
+    print("B still holds it:", r.get("lock:order:77"))
+    r.delete("lock:order:77")                      <i># what plain DEL would have done</i>
+    print("after plain DEL :", r.get("lock:order:77"), "&lt;- anyone can enter now")
+
+
+def fencing():
+    """A numbered ticket stops the sleepy worker"""
+    file = {"text": "", "last_ticket": 0}
+
+    def write(ticket, text):
+        if ticket &lt; file["last_ticket"]:
+            return "REJECTED (old ticket)"
+        file.update(text=text, last_ticket=ticket)
+        return "saved"
+
+    a = r.incr("fence:file")                       <i># A gets the lock and ticket 1</i>
+    b = r.incr("fence:file")                       <i># A froze; B gets ticket 2</i>
+    print(f"B writes with ticket {b}:", write(b, "B's work"))
+    print(f"A wakes up, ticket {a}  :", write(a, "A's old work"))
+
+
+def reliable_queue():
+    """A cook crashes. Another one finishes the order."""
+    r.rpush("q:new", *[json.dumps({"id": i, "tries": 0}) for i in (77, 78)])
+    take = r.register_script("""
+        local job = redis.call('LMOVE', KEYS[1], KEYS[2], 'LEFT', 'RIGHT')
+        if job then redis.call('ZADD', KEYS[3], ARGV[1], job) end
+        return job""")
+    put_back = r.register_script("""
+        local late = redis.call('ZRANGE', KEYS[3], '-inf', ARGV[1], 'BYSCORE')
+        for _, raw in ipairs(late) do
+          redis.call('LREM', KEYS[2], 1, raw)
+          redis.call('ZREM', KEYS[3], raw)
+          local job = cjson.decode(raw)
+          job.tries = job.tries + 1
+          local where = KEYS[1]
+          if job.tries &gt;= 3 then where = KEYS[4] end
+          redis.call('RPUSH', where, cjson.encode(job))
+        end
+        return #late""")
+    keys = ["q:new", "q:doing", "q:deadline", "q:dead"]
+
+    job = take(keys=keys, args=[time.time() + 0.1])   <i># must finish in 0.1 s</i>
+    print("Ravi takes      :", job, "and crashes")
+    time.sleep(0.15)
+    print("late jobs found :", put_back(keys=keys, args=[time.time()]))
+    while job := take(keys=keys, args=[time.time() + 30]):
+        with r.pipeline() as p:                       <i># finished: remove both records</i>
+            p.lrem("q:doing", 1, job)
+            p.zrem("q:deadline", job)
+            p.execute()
+        print("Meena finishes  :", job)
+    print("left in progress:", r.llen("q:doing"))
+
+
+def delayed_jobs():
+    """Do this later"""
+    now = 1000
+    r.zadd("later", {"remind:asha": now + 30, "coupon:ravi": now + 5, "report": now + 3600})
+    claim = r.register_script("""
+        local due = redis.call('ZRANGE', KEYS[1], '-inf', ARGV[1], 'BYSCORE', 'LIMIT', 0, 10)
+        for _, job in ipairs(due) do
+          redis.call('ZREM', KEYS[1], job)
+          redis.call('RPUSH', KEYS[2], job)
+        end
+        return due""")
+    for t in (now, now + 10, now + 40):
+        print(f"clock {t}: due -&gt;", claim(keys=["later", "q:new"], args=[t]))
+    print("still waiting:", r.zrange("later", 0, -1))
+
+
+def pay_once():
+    """Five taps on Pay, one charge"""
+    charges = []
+
+    def pay(tap):
+        body = "order 77, 450 rupees"
+        claim = json.dumps({"state": "working", "body": body})
+        if r.set("idem:pay-77", claim, nx=True, ex=86400):
+            time.sleep(0.05)                          <i># talk to the bank</i>
+            charges.append(450)
+            r.set("idem:pay-77", json.dumps({"state": "done", "body": body, "receipt": "R-901"}),
+                  ex=86400)
+            return "charged, receipt R-901"
+        saved = json.loads(r.get("idem:pay-77"))
+        if saved["body"] != body:
+            return "error: same key, different request"
+        return saved.get("receipt") or "please wait, already working"
+
+    with ThreadPoolExecutor(5) as pool:
+        for answer in sorted(pool.map(pay, range(5))):
+            print(" tap -&gt;", answer)
+    print(" tap later -&gt;", pay(6))
+    print("bank charged", len(charges), "time")
+
+
+EXPERIMENTS = [sessions, fixed_window, better_limiters, locks, fencing,
+               reliable_queue, delayed_jobs, pay_once]
+
+
+if __name__ == "__main__":
+    pick = int(sys.argv[1]) if len(sys.argv) &gt; 1 else None
+    for number, experiment in enumerate(EXPERIMENTS, start=1):
+        if pick in (None, number):
+            print(f"\n=== {number}. {experiment.__doc__.strip().splitlines()[0]}")
+            r.flushdb()
+            experiment()
+</code></pre></details></div></section>
+<footer class="band" style="background:var(--field);color:#fff;padding-block:30px"><div class="in" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px"><span><strong>Shivank Agrawal</strong> · Future with Shivank</span><a href="../index.html" style="color:#fff">All lessons</a></div></footer>
+<script>
+{
+const $=i=>document.getElementById(i),fmt=n=>Math.round(n).toLocaleString('en-IN'),H=(i,h)=>{$(i).innerHTML=h},say=(i,t)=>{$(i).textContent=t};
+const bar=(l,w,t,c)=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:10px"><span>${l}</span><strong>${t}</strong></div><div style="height:20px;background:var(--soft);border-radius:6px;overflow:hidden"><div style="height:100%;width:${Math.min(100,Math.max(.5,w))}%;background:var(--${c||'or'})"></div></div></div>`;
+const big=(l,v)=>`<div>${l}<span class="big">${v}</span></div>`,two=a=>`<div class="two">${a.join('')}</div>`,chips=(a,c='')=>a.map(x=>`<span class="chip ${c}">${x}</span>`).join('');
+const bytes=b=>b<1e3?Math.round(b)+' B':b<1e6?(b/1e3).toFixed(1)+' KB':b<1e9?(b/1e6).toFixed(1)+' MB':b<1e12?(b/1e9).toFixed(1)+' GB':(b/1e12).toFixed(1)+' TB';
+const btns=(box,names,f,start=0)=>{const go=i=>{[...$(box).children].forEach((b,j)=>b.classList.toggle('on',i==j));f(i)};names.forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>go(i);$(box).append(b)});go(start)};
+// sliders -> result
+const calc=(id,title,S,f,note)=>{H(id,`<h3>${title}</h3><div class="two">${S.map(s=>`<div><label for="${id}${s[0]}">${s[1]}: <strong id="${id}${s[0]}v"></strong></label><input type="range" id="${id}${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}" value="${s[5]}"></div>`).join('')}</div><div id="${id}o"></div>${note?`<p style="font-size:15px;margin:.8em 0 0">${note}</p>`:''}`);const run=()=>{const v={};S.forEach(s=>{v[s[0]]=+$(id+s[0]).value;$(id+s[0]+'v').textContent=(s[7]?s[7](v[s[0]]):fmtn(v[s[0]]))+(s[6]||'')});H(id+'o',f(v))};S.forEach(s=>$(id+s[0]).addEventListener('input',run));run()},fmtn=x=>x%1?String(x):x.toLocaleString('en-IN');
+const S=t=>`<p class="say">${t}</p>`;
+// picker
+const choose=(id,title,O)=>{H(id,`<h3>${title}</h3><div class="row" id="${id}b"></div><div id="${id}o"></div>`);btns(id+'b',O.map(o=>o[0]),i=>H(id+'o',O[i][1]))};
+// step-by-step message diagram: tabs = [[name, actors, [[from,to,label,say,kind]...]]...]
+const seq=(id,title,tabs)=>{H(id,`<h3>${title}</h3>${tabs.length>1?`<div class="row" id="${id}t"></div>`:''}<div class="scroll sq" id="${id}g"></div><div class="row"><button class="go" id="${id}n"></button><button id="${id}a">Show all</button></div><p class="say" id="${id}s" aria-live="polite"></p>`);let T=tabs[0],k=0;
+const draw=()=>{const A=T[1],W=760,g=W/A.length,X=i=>g*(i+.5),h=74+T[2].length*46,c={bad:'var(--red)',ok:'var(--teal)'};let o=A.map((a,i)=>`<path d="M${X(i)} 46V${h}" stroke="var(--line)" stroke-width="2"/><rect x="${X(i)-g*.44}" y="4" width="${g*.88}" height="40" rx="9" fill="var(--field)"/><text x="${X(i)}" y="30" text-anchor="middle" style="fill:#fff" font-size="16" font-weight="700">${a}</text>`).join('');T[2].slice(0,k).forEach((s,j)=>{const y=82+j*46,a=X(s[0]),b=X(s[1]),q=c[s[4]]||'var(--or)',now=j==k-1;if(s[0]==s[1])o+=`<rect x="${a-g*.46}" y="${y-22}" width="${g*.92}" height="32" rx="8" fill="${s[4]=='bad'?'var(--rsoft)':s[4]=='ok'?'var(--tsoft)':'var(--soft)'}" stroke="${q}" stroke-width="${now?3:1.5}"/><text x="${a}" y="${y-1}" text-anchor="middle" font-size="14" font-weight="600">${s[2]}</text>`;else{const d=b>a?1:-1;o+=`<path d="M${a} ${y}H${b-d*10}" stroke="${q}" stroke-width="${now?4:2.5}"/><path d="M${b-d*2} ${y}l${-d*13}-7v14z" fill="${q}"/><text x="${(a+b)/2}" y="${y-8}" text-anchor="middle" font-size="14" font-weight="600" paint-order="stroke" stroke="var(--bg)" stroke-width="5">${s[2]}</text>`}});H(id+'g',`<svg viewBox="0 0 ${W} ${h}" style="min-width:660px" role="img" aria-label="${title}">${o}</svg>`);const all=k>=T[2].length;say(id+'s',(all?'':`Step ${k} of ${T[2].length}: `)+T[2][k-1][3]);say(id+'n',all?'Play step by step':'Next step');$(id+'a').disabled=all};
+$(id+'n').onclick=()=>{k=k>=T[2].length?1:k+1;draw()};$(id+'a').onclick=()=>{k=T[2].length;draw()};if(tabs.length>1)btns(id+'t',tabs.map(t=>t[0]),i=>{T=tabs[i];k=T[2].length;draw()});else{k=T[2].length;draw()}};
+// quiz: first option is correct; options are shown in alphabetical order
+const quiz=(id,Q)=>{H(id,`<p id="${id}n"></p><p id="${id}q" style="font-size:20px;font-weight:600"></p><div id="${id}o" style="display:grid;gap:10px"></div><p class="say" id="${id}s" aria-live="polite"></p><button id="${id}x">Next</button>`);let i=0,sc=0,done;const show=()=>{const x=Q[i];done=0;say(id+'q',x[0]);say(id+'s','Choose an answer.');say(id+'n',`Question ${i+1} of ${Q.length}`);H(id+'o','');x[1].map((t,j)=>[t,j]).sort((a,b)=>a[0]<b[0]?-1:1).forEach(([t,j])=>{const b=document.createElement('button');b.textContent=t;b.style.textAlign='left';b.onclick=()=>{if(!done&&!j)sc++;done=1;say(id+'s',(j?'Not quite. ':'Correct. ')+x[2]+(i==Q.length-1?` You got ${sc} of ${Q.length}.`:''))};$(id+'o').append(b)});say(id+'x',i==Q.length-1?'Start again':'Next')};$(id+'x').onclick=()=>{i=(i+1)%Q.length;if(!i)sc=0;show()};show()};
+const copyBtn=()=>{const c=$('copy');if(c)c.onclick=async()=>{try{await navigator.clipboard.writeText($('full').textContent);say('copied','Copied')}catch{$('full').parentElement.open=true;say('copied','Copy was blocked. Select the code below.')}}};copyBtn();
+
+{let t=5,ok=0,no=0;const d=()=>H('tbk',`<svg viewBox="0 0 440 180" role="img" aria-label="Bucket with ${Math.floor(t)} tokens"><rect width="440" height="180" rx="14" fill="#ffd9c2"/><path d="M60 40H190L176 160H74Z" fill="#fff" stroke="#7d3b1a" stroke-width="4"/>${Array.from({length:Math.floor(t)},(_,i)=>`<circle cx="${100+i%2*46+(i>3?22:0)}" cy="${142-Math.floor(i/2)*30}" r="13" fill="#ffc107" stroke="#7d3b1a" stroke-width="2"/>`).join('')}<circle cx="125" cy="${12+(t%1)*24}" r="8" fill="#ffc107" stroke="#7d3b1a" stroke-width="2"/><text x="240" y="60" font-size="18" font-weight="800">Tokens: ${Math.floor(t)} of 5</text><text x="240" y="92" font-size="17">Passed: ${ok}</text><text x="240" y="122" font-size="17">Refused: ${no}</text></svg>`),go=n=>{let a=0;for(let i=0;i<n;i++)if(t>=1){t--;ok++;a++}else no++;d();say('tbs',a==n?`${n==1?'It passed':'All 5 passed'}. Each one took a token.`:`${a} passed, ${n-a} refused. Wait: one new token drips in every second.`)};$('tb1').onclick=()=>go(1);$('tb5').onclick=()=>go(5);say('tbs','Send 5 quickly, then 5 more. Then wait and try again.');d();setInterval(()=>{if(t<5){t=Math.min(5,t+.2);d()}},200)}
+seq('ses','Asha’s taps go to different servers',[['Log in',['Asha','Server 3','Server 8','Redis'],[[0,1,'name + password','She logs in. Server 3 checks the password.'],[1,1,'make random ID','A long random token, new for this login.'],[1,3,'HSET sess:x9… + EXPIRE','The note goes to Redis, with a 30-minute timer.'],[1,0,'cookie: x9…','Her phone keeps only the token.'],[0,2,'my orders + x9…','The next tap goes to server 8, which has never seen her.'],[2,3,'HGETALL sess:x9…','It asks Redis about the token.'],[3,2,'user: asha','Found.'],[2,3,'EXPIRE 1800','She is active, so the timer restarts.'],[2,0,'your orders','It works on any server.','ok']]],['Log out everywhere',['Asha','Server 5','Redis','Thief'],[[3,1,'orders + x9…','A thief has copied her token.','bad'],[0,1,'new password','Asha changes her password.'],[1,2,'SMEMBERS user:asha:sessions','Find all her tokens.'],[1,2,'UNLINK all of them','Remove every session.'],[3,1,'orders + x9…','The thief tries again.'],[2,1,'(nothing)','The token is worthless now.','ok']]]]);
+{H('rl','<h3>Same traffic, four gates</h3><p>The limit is 5 requests in 10 seconds. Tap the line to add a request, or load a pattern.</p><div class="row" id="rlb"></div><div class="scroll"><svg id="rlv" viewBox="0 0 760 270" style="width:100%;min-width:600px;cursor:pointer" role="img" aria-label="Request timeline for four limiters"></svg></div><p class="say" id="rls"></p>');let q=[];const L=5,W=10,run={'Fixed window':T=>{const c={};return T.map(t=>{const w=Math.floor(t/W);c[w]=(c[w]||0)+1;return c[w]<=L})},'Sliding log':T=>{const k=[];return T.map(t=>{const n=k.filter(x=>x>t-W).length;if(n<L){k.push(t);return true}return false})},'Sliding counter':T=>{const c={};return T.map(t=>{const w=Math.floor(t/W),e=(c[w-1]||0)*(1-t%W/W)+(c[w]||0);if(e+1<=L){c[w]=(c[w]||0)+1;return true}return false})},'Token bucket':T=>{let k=L,a=0;return T.map(t=>{k=Math.min(L,k+(t-a)*L/W);a=t;if(k>=1){k--;return true}return false})}};const d=()=>{q.sort((a,b)=>a-b);const X=t=>140+t*20;let g=[0,10,20,30].map(t=>`<path d="M${X(t)} 20V240" stroke="var(--line)" stroke-width="2" stroke-dasharray="5 5"/><text x="${X(t)}" y="262" text-anchor="middle" font-size="14">${t} s</text>`).join('');const res=[];Object.entries(run).forEach(([n,f],i)=>{const y=50+i*52,r=f(q);res.push(r);g+=`<text x="4" y="${y+5}" font-size="15.5" font-weight="700">${n}</text><path d="M140 ${y}H740" stroke="var(--line)" stroke-width="2"/>`+q.map((t,j)=>r[j]?`<circle cx="${X(t)}" cy="${y}" r="7" fill="var(--teal)"/>`:`<path d="M${X(t)-6} ${y-6}l12 12m0-12l-12 12" stroke="var(--red)" stroke-width="4"/>`).join('')});$('rlv').innerHTML=g;say('rls',Object.keys(run).map((n,i)=>`${n}: ${res[i].filter(x=>x).length} of ${q.length} passed`).join('. ')+'.')};btns('rlb',['Burst at the edge','Steady','One big burst','Clear'],i=>{q=[[8.6,8.9,9.2,9.5,9.8,10.2,10.5,10.8,11.1,11.4],Array.from({length:15},(_,k)=>1+k*2),[12,12.3,12.6,12.9,13.2,13.5,13.8,14.1,17,19,21],[]][i].slice();d()});$('rlv').onclick=e=>{const r=$('rlv').getBoundingClientRect(),t=((e.clientX-r.left)/r.width*760-140)/20;if(t>=0&&t<=30){q.push(t);d()}}}
+seq('lk','A returns late',[['Plain DEL (wrong)',['Server A','Redis','Server B','Server C'],[[0,1,'SET NX PX → OK','A gets the lock for 30 seconds.'],[0,0,'frozen…','A freezes for 40 seconds.','bad'],[1,1,'lock expires','Redis takes the lock back.'],[2,1,'SET NX PX → OK','B gets it, fairly.'],[0,1,'DEL lock','A wakes up and “returns” the lock. But it is B’s!','bad'],[3,1,'SET NX PX → OK','C gets in too.'],[2,3,'both inside!','B and C now work at the same time.','bad']]],['Check the token',['Server A','Redis','Server B','Server C'],[[0,1,'SET token-A NX PX','A gets the lock.'],[0,0,'frozen…','A freezes.','bad'],[2,1,'SET token-B NX PX','The lock expired, so B gets it.'],[0,1,'delete if token-A','A wakes up and asks politely.'],[1,0,'0: not yours','Redis sees token-B and refuses.','ok'],[3,1,'SET NX → (nil)','C must wait. B is safe.','ok']]],['With a numbered ticket',['Server A','Lock','Server B','File'],[[1,0,'lock + ticket 33','A gets the lock and ticket 33.'],[0,0,'frozen…','A freezes.','bad'],[1,2,'lock + ticket 34','B gets the lock and ticket 34.'],[2,3,'write, ticket 34','The file remembers 34.','ok'],[0,3,'write, ticket 33','A wakes up and writes late.'],[3,0,'refused: 33 < 34','The file itself protects its data.','ok']]]]);
+seq('rq','Follow order 77',[['Cook crashes',['q:new','Ravi','q:doing','Helper','Meena'],[[1,0,'take','Ravi asks for work.'],[0,2,'77 + deadline','The job moves, with “finish by 7:05”.'],[1,1,'crash!','Ravi’s server dies.','bad'],[3,2,'anything late?','At 7:06 the helper looks.'],[2,0,'77, tries = 1','Order 77 goes back in line.'],[4,0,'take','Meena takes it.'],[4,2,'done, remove','Finished. Nothing was lost.','ok']]],['Poison job',['q:new','Worker','q:doing','Helper','q:dead'],[[1,2,'take 99','A worker takes job 99.'],[1,1,'crash!','The data in job 99 is broken and crashes the worker.','bad'],[3,0,'tries = 1','The helper returns it.'],[1,1,'crash!','The next worker crashes too.','bad'],[3,0,'tries = 2','And again…'],[1,1,'crash!','Third time.','bad'],[3,4,'tries = 3, stop','Enough. A human will look at it. Other jobs move on.','ok']]]]);
+{H('dl','<h3>Move the clock</h3><label for="dlr">Time now: <strong id="dlt"></strong></label><input type="range" id="dlr" min="0" max="60" value="0"><div id="dlo"></div><p class="say" id="dls"></p>');const J=[['OTP reminder',5],['coupon for Ravi',12],['cart reminder: Asha',30],['rate your order',45]];const d=()=>{const t=+$('dlr').value;say('dlt',`7:${String(t).padStart(2,'0')} pm`);H('dlo',J.map(j=>{const z=j[1]<=t;return `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:10px 12px;margin:5px 0;border-radius:9px;background:var(--${z?'tsoft':'soft'})"><span>${j[0]}</span><strong>score 7:${String(j[1]).padStart(2,'0')} ${z?'→ work queue':''}</strong></div>`}).join(''));const n=J.filter(j=>j[1]<=t).length;say('dls',`“Give me every score up to now” returns ${n} job${n==1?'':'s'}. The rest keep waiting, in order.`)};$('dlr').oninput=d;d()}
+calc('bo','How long do we wait?',[['b','First wait',1,10,1,1,' s'],['n','Tries',2,8,1,6],['m','Longest wait',10,120,10,60,' s']],v=>{let s=0,o='';for(let i=0;i<v.n;i++){const w=Math.min(v.m,v.b*2**i);s+=w;o+=bar(`Before try ${i+2}`,w/v.m*100,w+' s'+(w==v.m?' (limit)':''))}return o+S(`Total patience: ${s} seconds. With randomness, each wait becomes “somewhere between 0 and this number”, so jobs spread out.`)});
+seq('idm','Asha taps Pay again and again',[['Two taps',['Asha','App','Redis','Bank'],[[0,1,'pay, key K77','First tap.'],[1,2,'SET K77 working NX','The app claims the key.'],[2,1,'OK','It is the first one.'],[1,3,'charge 450, K77','Now ask the bank.'],[0,1,'pay, key K77','She taps again.'],[1,2,'SET K77 NX → (nil)','Someone is already working on it.'],[1,0,'please wait','No second charge.','ok'],[3,1,'done, R-901','The bank answers.'],[1,2,'SET K77 done, R-901','Save the receipt.'],[1,0,'paid! R-901','Any later tap gets the same receipt.','ok']]],['Crash in the middle',['Asha','App','Redis','Bank'],[[0,1,'pay, key K77','Asha pays.'],[1,3,'charge 450, K77','The bank takes the money.'],[1,1,'crash!','We crash before saving “done”.','bad'],[0,1,'pay, key K77','Later she tries again.'],[1,3,'charge 450, K77','We send the same key to the bank.'],[3,1,'already done, R-901','The bank recognises the key. No second charge.','ok'],[1,0,'paid! R-901','The shared key saved us.','ok']]]]);
+quiz('qz',[['A user changes the password. What must happen to sessions?',['Remove all sessions of that user','Restart their timers','Nothing'],'A stolen token must stop working.'],['Limit: 100 a minute. A user sends 100 at 0:59 and 100 at 1:01. A fixed window allows…',['200','100','0'],'Two windows, two fresh counters.'],['OTP check: Redis is down. What do you do with new guesses?',['Refuse them for now','Allow them all','Allow them and count later'],'For security checks, fail closed.'],['Why put a random token in the lock?',['To delete only your own lock','To make the lock faster','To hide the lock name'],'Your lock may have passed to someone else.'],['A frozen worker wakes up and writes to a file. What stops it?',['The file checks the fencing number','A longer lock time','A second Redis'],'Only the protected place can refuse late work.'],['A job crashes every worker that takes it. Where should it go?',['The dead-letter list, after a few tries','Back to the front of the queue forever','Nowhere, delete it silently'],'Set it aside for a human.'],['Which command makes a safe claim for a payment key?',['SET key … NX EX','GET, then SET','INCRBY 450'],'It claims in one step, and only the first wins.']]);
+
+}
+</script></body></html>

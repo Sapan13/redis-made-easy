@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Running Redis safely</title>
+<meta name="claude:search" content="A beginner lesson on operating Redis: saving to disk with RDB and AOF, replication, WAIT, Sentinel, Cluster and hash slots, hot and big keys, and failure planning. Readers pull the plug on a server, move slots, compute key slots in the browser, and read a lab that crashes real servers. Orange and white.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a120d);--ink:light-dark(#24150c,#f8ebe1);--mute:light-dark(#6b5548,#c9b1a1);--or:light-dark(#d9480f,#ff8a4c);--field:light-dark(#d9480f,#8f2f09);--soft:light-dark(#fff0e6,#2b1c13);--line:light-dark(#eccfbd,#513525);--teal:light-dark(#0b6e69,#5cc9c1);--tsoft:light-dark(#dff3f1,#12322f);--red:light-dark(#b3142c,#ff8c9b);--rsoft:light-dark(#ffe6e9,#3d161c);--code:#24150c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:64px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.12;margin:0 0 .5em;text-wrap:balance}h1{font-size:clamp(36px,6vw,52px)}h2{font-size:clamp(29px,4.4vw,40px)}h3{font-size:24px;margin-top:1.6em}
+p{margin:0 0 1em}p,li{max-width:70ch}li{margin-bottom:.45em}a{color:var(--or)}
+.band{padding:clamp(40px,6vw,76px) max(5vw,16px)}.in{max-width:1080px;margin:auto}.tint{background:var(--soft)}
+pre,.scroll{overflow-x:auto}pre{background:var(--code);color:#fbeee4;font:14px/1.6 "JetBrains Mono",monospace;padding:18px;border-radius:12px;margin:0 0 1em}code{font:.88em "JetBrains Mono",monospace;overflow-wrap:anywhere}pre code{font:inherit;overflow-wrap:normal}pre i{color:#ffb48a;font-style:normal}
+.out{background:#0c2b29;color:#d8f5f2}
+.note{border-radius:14px;padding:18px 20px;margin:1.3em 0}.note p:last-child{margin:0}.note b:first-child{display:block;font-size:18px;margin-bottom:4px}
+.ana{background:var(--soft)}.tint .ana{background:var(--bg)}.real{background:var(--tsoft)}.warn{background:var(--rsoft)}
+.sim{background:var(--bg);border:2px solid var(--or);border-radius:18px;padding:clamp(16px,3vw,28px);margin:1.6em 0}.sim h3{margin-top:0}
+button,select,input[type=number]{font:600 16px Manrope,sans-serif;min-height:44px;border-radius:10px;border:1.5px solid var(--or);background:var(--bg);color:var(--ink);padding:8px 15px;cursor:pointer}button:hover{background:var(--soft)}button.on,button.go{background:var(--field);color:#fff}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+input[type=range]{width:100%;height:44px;accent-color:var(--or)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:.8em 0}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:22px}.big{font:600 clamp(28px,5vw,42px)/1.1 Fraunces,serif;color:var(--or);display:block}
+.say{min-height:3.4em;background:var(--soft);border-radius:10px;padding:12px 14px;margin:.8em 0 0}
+table{border-collapse:collapse;width:100%;font-size:15.5px;margin:0 0 1.2em}th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}th{color:var(--mute)}
+figure{margin:1.6em 0}figure svg{width:100%;min-width:660px;height:auto;display:block}figcaption{color:var(--mute);font-size:15px;margin-top:8px}svg text{font-family:Manrope,sans-serif;fill:var(--ink)}
+nav{background:var(--bg);border-bottom:1px solid var(--line);z-index:5}nav div{display:flex;gap:20px;padding:12px max(5vw,16px);overflow-x:auto}nav a{flex:none;text-decoration:none;color:var(--ink);font-weight:600;font-size:15px}@media(min-width:900px){nav{position:sticky;top:0}}
+details{border-bottom:1px solid var(--line);padding:12px 0}summary{cursor:pointer;font-weight:800;min-height:32px}details p{margin:.6em 0}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0 3px 7.5em}.stack td::before{content:attr(data-l);float:left;width:7em;margin-left:-7.5em;color:var(--mute);font-weight:600}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i++;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<style>header.h{background:var(--field);color:#fff}header.h .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:32px;align-items:center}header.h .by{font-weight:800}.pic{background:#fff4ec;color:#24150c;border-radius:20px;padding:18px}.pic svg{width:100%;height:auto;display:block}.pic svg text{fill:#24150c}.pic p{margin:.6em 0 0;font-size:15.5px}.pic button{background:#fff;color:#24150c;border-color:#d9480f}.pic button:hover{background:#ffd9c2}
+.sq svg{width:100%;height:auto;display:block}.chip{display:inline-block;background:var(--soft);border:1.5px solid var(--or);border-radius:8px;padding:6px 10px;margin:3px;font-weight:600;font-size:15px}.chip.t{background:var(--tsoft);border-color:var(--teal)}.chip.r{background:var(--rsoft);border-color:var(--red)}.grid{display:grid;gap:4px}</style></head><body>
+<header class="h band"><div class="in"><div><h1>Keep Redis alive when things break</h1><p>Servers crash. Cables get cut. Somebody runs the wrong command. This lesson is about one question: what will you lose, and how fast will you be back?</p><p>TiffinGo's Redis is now important. In this lesson we break it on purpose, so that a real crash is boring.</p><p class="by">Shivank Agrawal<br>Future with Shivank</p></div><div class="pic" id="pic"><h3 style="margin-top:0">Pull the plug</h3><div id="pp"></div><div class="row" id="ppb"></div><p id="pps" aria-live="polite" style="min-height:4em"></p></div></div></header>
+<nav aria-label="Sections"><div><a href="#disk">Saving</a><a href="#copies">Copies</a><a href="#ha">Takeover</a><a href="#cluster">Cluster</a><a href="#keys">Trouble keys</a><a href="#plan">Memory plan</a><a href="#fail">When it fails</a><a href="#practice">Practice</a></div></nav>
+<section class="band" id="disk" style="--figbg:var(--bg)"><div class="in"><h2>Two ways to remember: a photo and a diary</h2><p>Redis works in RAM, and RAM forgets when the power goes. Redis can write to disk in two ways.</p><div class="note ana"><b>Photo and diary</b><p><strong>RDB</strong> is a photo of the whole kitchen, taken now and then. It is small and quick to restore, but everything after the last photo is lost. <strong>AOF</strong> is a diary: every change is written down. It loses very little, but the diary is long, and reading it back takes time.</p></div><h3>The photo: RDB</h3><p>Redis makes a child process, and the child writes the photo while the parent keeps serving. They share the same memory. Only when the parent changes a page is that page copied first. This is called <strong>copy-on-write</strong>.</p><figure><div class="scroll"><svg viewBox="0 0 900 260" role="img" aria-label="During a snapshot, only the pages that change are copied."><path d="M195 104L315 71" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M325.0 68.6L313.3 79.1L309.7 65.6Z" fill="var(--or)"/><path d="M195 130L315 130" stroke="var(--or)" stroke-width="3" fill="none"/><path d="M325.0 130.0L311.0 137.0L311.0 123.0Z" fill="var(--or)"/><path d="M195 156L315 189" stroke="var(--red)" stroke-width="3" fill="none"/><path d="M325.0 191.4L309.7 194.4L313.3 180.9Z" fill="var(--red)"/><path d="M685 105L545 69" stroke="var(--teal)" stroke-width="3" fill="none" stroke-dasharray='7 6'/><path d="M535.0 66.6L550.3 63.3L546.9 76.8Z" fill="var(--teal)"/><path d="M685 130L545 130" stroke="var(--teal)" stroke-width="3" fill="none" stroke-dasharray='7 6'/><path d="M535.0 130.0L549.0 123.0L549.0 137.0Z" fill="var(--teal)"/><path d="M685 155L545 191" stroke="var(--teal)" stroke-width="3" fill="none" stroke-dasharray='7 6'/><path d="M535.0 193.4L546.9 183.2L550.3 196.7Z" fill="var(--teal)"/><rect x="10" y="95" width="180" height="70" rx="12" fill="var(--field)" stroke="var(--field)" stroke-width="2"/><text x="100.0" y="124" text-anchor="middle" font-size="16.5" font-weight="700" style="fill:#fff">Main Redis</text><text x="100.0" y="148" text-anchor="middle" font-size="16.5" font-weight="500" style="fill:#fff">keeps serving</text><rect x="330" y="10" width="200" height="60" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="430.0" y="46" text-anchor="middle" font-size="16.5" font-weight="700" >page 1 (same)</text><rect x="330" y="100" width="200" height="60" rx="12" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="430.0" y="136" text-anchor="middle" font-size="16.5" font-weight="700" >page 2 (same)</text><rect x="330" y="190" width="200" height="60" rx="12" fill="var(--rsoft)" stroke="var(--red)" stroke-width="2"/><text x="430.0" y="214" text-anchor="middle" font-size="16.5" font-weight="700" >page 3</text><text x="430.0" y="238" text-anchor="middle" font-size="16.5" font-weight="500" >changed → copied</text><rect x="690" y="95" width="190" height="70" rx="12" fill="var(--tsoft)" stroke="var(--teal)" stroke-width="2"/><text x="785.0" y="124" text-anchor="middle" font-size="16.5" font-weight="700" >Child</text><text x="785.0" y="148" text-anchor="middle" font-size="16.5" font-weight="500" >writes dump.rdb</text></svg></div><figcaption>During a snapshot, only the pages that change are copied.</figcaption></figure><p>Two costs: making the child can freeze a very large Redis for a moment, and heavy writing during the photo needs extra RAM.</p><h3>The diary: AOF</h3><p>Each change is added to a file. But “written” has two meanings. First the operating system takes it, and later it really reaches the disk (<code>fsync</code>). You choose how often:</p><table class="stack"><thead><tr><th><code>appendfsync</code></th><th>If the machine loses power</th><th>Speed</th></tr></thead><tbody><tr><td><code>always</code></td><td>Almost nothing is lost</td><td>Slowest: waits for the disk</td></tr><tr><td><code>everysec</code></td><td>About 1 second is lost</td><td>Quick; the usual choice</td></tr><tr><td><code>no</code></td><td>Whatever the system had not saved, often up to 30 seconds</td><td>Quickest</td></tr></tbody></table><p>The diary would grow forever, so Redis rewrites it at times: “plates = 3” replaces 500 lines of plus and minus. Since Redis 7 it is kept as one base file plus small extra files.</p><h3>Let's really crash it</h3><p>The lab starts a small Redis, saves 1,000 orders, takes a photo, saves 500 more, and then kills the program without warning.</p><pre><code>def crash_and_count():
+    """Pull the plug: what is still there?"""
+    plans = {
+        "no saving": [],
+        "snapshot (RDB)": [],
+        "log, every second (AOF)": ["--appendonly", "yes", "--appendfsync", "everysec"],
+    }
+    for name, options in plans.items():
+        r = start(6501, *options)
+        for i in range(1000):
+            r.set(f"order:{i}", "paid")
+        if "RDB" in name:
+            r.bgsave()
+            while r.info("persistence")["rdb_bgsave_in_progress"]:
+                time.sleep(0.05)
+        for i in range(1000, 1500):         <i># 500 more orders after the snapshot</i>
+            r.set(f"order:{i}", "paid")
+        folder = crash(6501)
+        r = start(6501, *options, folder=folder)
+        print(f"{name:&lt;24}: {r.dbsize()} of 1500 orders came back")
+        crash(6501)</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>no saving               : 0 of 1500 orders came back
+snapshot (RDB)          : 1000 of 1500 orders came back
+log, every second (AOF) : 1500 of 1500 orders came back</code></pre><p>No saving: all gone. Photo: the last 500 are gone. Diary: all came back.</p><div class="note warn"><b>Killing the program is kinder than a power cut</b><p>In our test only Redis died, and the operating system still wrote its waiting data to disk. In a real power cut, <code>everysec</code> can lose about one second.</p></div><h3>What should I choose?</h3><div class="sim" id="ch"></div><p>Good habits: copy the photos to another machine or cloud storage, and <strong>practise a restore</strong> at least once. A backup you never tried is only a hope. Never put an empty Redis with no saving back online automatically as the main server: its replicas would copy the emptiness.</p></div></section><section class="band tint" id="copies" style="--figbg:var(--soft)"><div class="in"><h2>Replicas: a helper who copies your notes</h2><p>One main server takes the writes. <strong>Replicas</strong> receive the same changes and can answer reads.</p><div class="sim" id="rp"></div><p>The main server says “OK” <strong>before</strong> the replicas have the change. This is called <strong>asynchronous</strong> replication. It is fast, and it has two effects:</p><ul><li><strong>Old reads:</strong> Asha changes her address, then reads from a replica that is 200 ms behind, and sees the old one. Fix: for a few seconds after a write, read her data from the main server.</li><li><strong>Lost writes:</strong> if the main server dies in that small gap, the newest changes were never copied.</li></ul><h3>See a lost order with your own eyes</h3><p>The lab saves order 1 normally. Then it cuts the replica off, saves order 2, and kills the main server. The replica takes over.</p><pre><code>def lost_in_failover():
+    """The copy that was a moment behind"""
+    main = start(6501)
+    copy = start(6502, "--replicaof", HOST, "6501")
+    while copy.info("replication")["master_link_status"] != "up":
+        time.sleep(0.05)
+    main.set("order:1", "paid")
+    print("copies that confirmed order 1:", main.wait(1, 1000))
+
+    running[6502][0].send_signal(signal.SIGSTOP)        <i># freeze the copy and cut its link</i>
+    main.execute_command("CLIENT", "KILL", "TYPE", "replica")
+    main.set("order:2", "paid")
+    print("main server says OK to order 2, copies that confirmed:", main.wait(1, 200))
+    crash(6501)                             <i># the main server dies now</i>
+    running[6502][0].send_signal(signal.SIGCONT)        <i># the copy wakes up</i>
+    time.sleep(0.2)
+    copy.replicaof("NO", "ONE")             <i># promote it</i>
+    print("after failover: order 1 =", copy.get("order:1"), "| order 2 =", copy.get("order:2"))
+    crash(6502)</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>copies that confirmed order 1: 1
+main server says OK to order 2, copies that confirmed: 0
+after failover: order 1 = paid | order 2 = None</code></pre><p>The app was told “OK” for order 2, and it is gone.</p><h3>WAIT: ask if the copy is made</h3><p><code>WAIT 1 200</code> means “wait until one replica has it, but at most 200 ms”. The reply is how many have it. In our run it said 0. That was the warning! It makes loss less likely but is not a guarantee, and it does not undo the write. <code>WAITAOF</code> (7.2) also asks if it reached the disk.</p><p>Another belt: <code>min-replicas-to-write 1</code> with <code>min-replicas-max-lag 10</code>. The main server then refuses writes if no replica has been in touch for 10 seconds. So a lonely, cut-off main server cannot collect changes that will be thrown away.</p><h3>Is the copy behind?</h3><p>Run <code>INFO replication</code> on the main server. Compare <code>master_repl_offset</code> with each replica's offset. Common reasons for lag: a slow network, a huge key, or a replica answering heavy reads. If a replica was away only a short time, it catches up from a small buffer. If it was away too long, it must copy everything again, so make <code>repl-backlog-size</code> big enough.</p><div class="note warn"><b>A replica is not a backup</b><p>If someone runs <code>FLUSHALL</code>, the replica copies that too, at once.</p></div></div></section><section class="band" id="ha" style="--figbg:var(--bg)"><div class="in"><h2>Who becomes the new boss?</h2><p>If the main server dies at 3 am, somebody must choose a replica, promote it and tell all apps. <strong>Redis Sentinel</strong> does this.</p><div class="sim" id="sn"></div><ul><li>Run at least <strong>three</strong> Sentinels on different machines, so that a majority can agree.</li><li>Your app connects to the Sentinels and asks “who is the main server now?”</li><li>Expect 10 to 30 seconds of failed writes. Retry with small waits, and make retries safe.</li></ul><p>Sentinel gives safety, not size: all data must still fit on one server. For more, you need a cluster.</p></div></section><section class="band tint" id="cluster" style="--figbg:var(--soft)"><div class="in"><h2>Cluster: many kitchens, one restaurant</h2><p>Redis Cluster divides all keys into <strong>16,384 slots</strong>. Each server owns some of them. The slot comes from the key's name: <code>CRC16(name) mod 16384</code>.</p><div class="sim" id="cl"></div><h3>Asking the wrong server</h3><p>If you ask a server for a key that it does not own, it answers <code>MOVED 5997 10.0.0.2:6379</code>, meaning “ask over there”. Good client libraries remember the map, so this is rare.</p><h3>Two keys, two servers: not together</h3><p><code>MGET</code>, <code>MULTI</code> and scripts need all their keys on the same server. Use a <strong>hash tag</strong>: only the part inside <code>{ }</code> decides the slot.</p><p>We start three servers, join them into a cluster and try it.</p><pre><code>def cluster():
+    """Three kitchens share 16,384 slots"""
+    options = ["--cluster-enabled", "yes"]
+    if version() &gt;= (8, 12):
+        <i># Since 8.12 a cluster needs TLS between its servers, or this switch.</i>
+        <i># Safe here: our servers accept connections only from this computer.</i>
+        <i># In production, use "tls-cluster yes" instead.</i>
+        options += ["--cluster-bus-port-protected-mode", "no"]
+    for port in (6501, 6502, 6503):
+        start(port, *options)
+    subprocess.run(["redis-cli", "--cluster", "create", "127.0.0.1:6501", "127.0.0.1:6502",
+                    "127.0.0.1:6503", "--cluster-yes"], stdout=subprocess.DEVNULL, check=True)
+    time.sleep(1)
+    rc = RedisCluster(host=HOST, port=6501, decode_responses=True)
+    for key in ("order:78:status", "order:78:items", "{order:78}:status", "{order:78}:items"):
+        slot = rc.keyslot(key)
+        print(f"{key:&lt;20} slot {slot:&gt;5}  server {rc.nodes_manager.get_node_from_slot(slot).port}")
+    home = rc.nodes_manager.get_node_from_slot(rc.keyslot("{order:78}")).port
+    one = redis.Redis(host=HOST, port=home, decode_responses=True)
+    print("now talking only to server", home)
+    for command in (("GET", "order:78:items"), ("MGET", "order:78:status", "order:78:items"),
+                    ("MGET", "{order:78}:status", "{order:78}:items")):
+        try:
+            print(" ".join(command), "-&gt;", one.execute_command(*command))
+        except redis.exceptions.ResponseError as error:
+            print(" ".join(command), "-&gt;", type(error).__name__, "-", error)
+    for port in (6501, 6502, 6503):
+        crash(port)</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>order:78:status      slot 14787  server 6503
+order:78:items       slot  7556  server 6502
+{order:78}:status    slot  5610  server 6502
+{order:78}:items     slot  5610  server 6502
+now talking only to server 6502
+GET order:78:items -&gt; None
+MGET order:78:status order:78:items -&gt; ClusterCrossSlotError - Keys in request don't hash to the same slot
+MGET {order:78}:status {order:78}:items -&gt; [None, None]</code></pre><p>The two normal names went to two servers, so <code>MGET</code> was refused. With <code>{order:78}</code> both share a slot, and it works.</p><div class="note warn"><b>New in Redis 8.12: the cluster's private door</b><p>The servers of a cluster talk to each other on a separate port, called the cluster bus. Since 8.12, a cluster server refuses to start if that port has no TLS, because a stranger could join the cluster. Our lab switches the check off with <code>cluster-bus-port-protected-mode no</code>. That is safe there, because the lab servers accept connections only from your own computer. In production, use <code>tls-cluster yes</code>.</p></div><div class="note warn"><b>Don't put everything in one tag</b><p><code>{tiffingo}:…</code> on every key sends all data to one slot, on one server. Tag by order or by user, not by app.</p></div><h3>Adding a server</h3><p>New servers start empty. You move some slots to them while everything keeps running. On older versions, keys move one by one, and a client may get an <code>ASK</code> reply, meaning “this once, try over there”. Redis 8.4 can move a whole slot in one go in the background (<code>CLUSTER MIGRATION</code>), which is faster and simpler for clients.</p><h3>What happens if one part dies?</h3><p>Each main server should have a replica on another machine. If a main server and all its replicas are gone, by default the <strong>whole</strong> cluster stops, so that nobody reads half the truth. With <code>cluster-require-full-coverage no</code>, the other slots keep working.</p><table class="stack"><thead><tr><th></th><th>One server</th><th>Sentinel</th><th>Cluster</th></tr></thead><tbody><tr><td>Survives a crash</td><td>No</td><td>Yes</td><td>Yes</td></tr><tr><td>Data bigger than one machine</td><td>No</td><td>No</td><td>Yes</td></tr><tr><td>More writes than one core</td><td>No</td><td>No</td><td>Yes</td></tr><tr><td>Many keys in one command</td><td>Yes</td><td>Yes</td><td>Only with hash tags</td></tr><tr><td>Work for you</td><td>Least</td><td>Medium</td><td>Most</td></tr></tbody></table><p>Start with the simplest one that fits. Cloud providers offer ready-made versions of all of these.</p></div></section><section class="band" id="keys" style="--figbg:var(--bg)"><div class="in"><h2>Two troublemakers: the hot key and the giant</h2><p>A <strong>hot key</strong> gets too many requests. A <strong>big key</strong> holds too much. Both live on one server, so adding servers does not help.</p><h3>The giant</h3><p>We put 1 million names in one set, find it with a scan, and remove it in two ways.</p><pre><code>def big_keys():
+    """Find the giant, then remove it gently"""
+    r = start(6501)
+    for i in range(2000):
+        r.set(f"menu:{i}", "x" * 100)
+
+    def fill():                             <i># one set with 1 million names</i>
+        for part in range(10):
+            r.eval("for i=1,100000 do redis.call('SADD',KEYS[1],'user:'..(ARGV[1]*100000+i)) end",
+                   1, "all:users", part)
+
+    sizes = {}
+    fill()
+    for key in r.scan_iter(count=500):
+        sizes[key] = r.memory_usage(key, samples=100)
+    top = sorted(sizes, key=sizes.get, reverse=True)[:2]
+    print("biggest keys:", [(k, f"{sizes[k] / 1000:,.1f} KB") for k in top])
+    for command in ("DEL", "UNLINK"):
+        if not r.exists("all:users"):
+            fill()
+        begin = time.perf_counter()
+        r.execute_command(command, "all:users")
+        print(f"{command:&lt;7}: everyone waits {(time.perf_counter() - begin) * 1000:.1f} ms")
+    crash(6501)</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>biggest keys: [('all:users', '37,277.6 KB'), ('menu:1042', '0.1 KB')]
+DEL    : everyone waits 120.8 ms
+UNLINK : everyone waits 3.3 ms</code></pre><p><code>DEL</code> froze everyone for about a tenth of a second. <code>UNLINK</code> hides the key at once and cleans up in the background.</p><p><strong>Rules of thumb:</strong> keep text under about 1 MB, and collections under some tens of thousands of items if you read them often.</p><ul><li>Split by number: <code>followers:star:0</code> to <code>followers:star:63</code>, chosen by user ID mod 64.</li><li>Split by time: <code>log:2026-12-24</code> and not one endless log.</li><li>Trim lists and streams when you write.</li><li>Read in pieces with <code>HSCAN</code>, <code>SSCAN</code> or a small <code>ZRANGE</code>.</li></ul><h3>The hot one</h3><p>With an LFU policy, Redis already keeps a heat score for each key. <code>redis-cli --hotkeys</code> reads it. The lab does the same in Python.</p><pre><code>def hot_keys():
+    """Which key is everyone asking for?"""
+    r = start(6501, "--maxmemory-policy", "allkeys-lfu")
+    pipe = r.pipeline(transaction=False)
+    for i in range(500):
+        pipe.set(f"menu:{i}", "x")
+    for i in range(20_000):
+        pipe.get("menu:7" if i % 2 else f"menu:{i % 500}")
+    pipe.execute()
+    heat = {key: r.object("freq", key) for key in r.scan_iter()}
+    print("hottest (LFU score):", sorted(heat.items(), key=lambda x: -x[1])[:3])
+    crash(6501)</code></pre><p><strong>Output from a real run:</strong></p><pre class="out"><code>hottest (LFU score): [('menu:7', 46), ('menu:44', 11), ('menu:318', 10)]</code></pre><p><code>menu:7</code> stands out clearly. Since Redis 8.6 there is also a <code>HOTKEYS</code> command, which tracks the busiest keys by processor time or network use for a period you choose.</p><table class="stack"><thead><tr><th>Fix for a hot key</th><th>Best when</th></tr></thead><tbody><tr><td>Keep a copy in the app for 1 to 2 seconds</td><td>Many reads, slightly old is fine</td></tr><tr><td>Client-side caching (Redis tells you when it changes)</td><td>Many reads, should be fresh</td></tr><tr><td>5 to 10 copies with different names</td><td>Many reads, few changes</td></tr><tr><td>Read from replicas</td><td>Reads, small delay is fine</td></tr><tr><td>Split a counter into 10 parts</td><td>Many writes</td></tr></tbody></table><div class="note warn"><b>Never run MONITOR on a busy server</b><p>It prints every command and can halve the speed. If you must, a few seconds only.</p></div></div></section><section class="band tint" id="plan" style="--figbg:var(--soft)"><div class="in"><h2>Plan the memory before you buy</h2><div class="sim" id="mp"></div><p>These costs per item were measured or estimated for small items. Load a sample of your own data before you decide.</p></div></section><section class="band" id="fail" style="--figbg:var(--bg)"><div class="in"><h2>If Redis stops, what should the app do?</h2><p>Decide this for every feature <strong>before</strong> the bad day. There are three stances:</p><ul><li><strong>Go on without it</strong> (fail open): for example, show the menu from the database.</li><li><strong>Stop safely</strong> (fail closed): for example, refuse OTP checks.</li><li><strong>Do less</strong> (degrade): for example, hide the leaderboard and keep orders working.</li></ul><div class="sim" id="fl"></div><h3>Seven shields for everything</h3><ol><li><strong>Short time limits:</strong> 50 to 200 ms. A slow Redis can hurt more than a dead one, because all your threads wait.</li><li><strong>Retry with growing, random waits,</strong> and only a few times.</li><li><strong>Circuit breaker:</strong> after many failures, stop asking for 10 seconds.</li><li><strong>Safe to repeat:</strong> every write may happen twice.</li><li><strong>Separate servers:</strong> don't keep the cache (may be evicted) and the job queue (must not be) in the same Redis.</li><li><strong>Rebuild plan:</strong> for every key, know where the data comes from if Redis is empty.</li><li><strong>Practise:</strong> stop Redis in a test system once a quarter and watch.</li></ol><h3>Alarms worth waking up for</h3><table class="stack"><thead><tr><th>Alarm</th><th>Why</th></tr></thead><tbody><tr><td>Memory above 80% of <code>maxmemory</code></td><td>Writes may fail or good keys leave</td></tr><tr><td>Replica more than 10 seconds behind, or disconnected</td><td>A crash now loses data</td></tr><tr><td>Last snapshot failed (<code>rdb_last_bgsave_status</code>)</td><td>You have no fresh photo</td></tr><tr><td>Slowest 1% of commands above 10 ms</td><td>Big key, slow command or swapping</td></tr><tr><td><code>rejected_connections</code> rising</td><td>Too many clients</td></tr></tbody></table></div></section><section class="band tint" id="practice" style="--figbg:var(--soft)"><div class="in"><h2>Practice</h2><div class="sim"><h3>You are on call</h3><div id="qz"></div></div><h3>Say it in an interview</h3><details><summary>RDB or AOF?</summary><p>RDB is a compact snapshot: quick restart, but you lose changes since the last one. AOF logs every change and usually loses about a second. Many systems use both: AOF for safety, RDB for backups.</p></details><details><summary>The client got OK. Can the write still be lost?</summary><p>Yes. It may not be on disk yet, and replicas get it a moment later. WAIT lowers the risk, but Redis does not promise full safety.</p></details><details><summary>Sentinel or Cluster?</summary><p>Sentinel for automatic takeover when data fits on one server. Cluster when you need more memory or more writes than one server can give.</p></details><details><summary>What is a hash tag?</summary><p>The part of a key in braces. Only it decides the slot, so keys with the same tag live together and can be used in one command.</p></details><details><summary>How do you find and fix a big key?</summary><p>Scan with redis-cli --bigkeys or --memkeys. Split it, trim it, read it in pieces, and remove it with UNLINK.</p></details><details><summary>Is a replica a backup?</summary><p>No. It repeats mistakes, such as FLUSHALL, immediately. Keep snapshots somewhere else.</p></details><details><summary>Redis is slow, not down. What do you do?</summary><p>Short time limits and a circuit breaker so the app survives. Then check the slow log, big keys, memory swapping and snapshots.</p></details><h3>Run the lab</h3><p>The code is in <code>labs/lab6.py</code>. This one starts and crashes its own small servers, so you need <code>redis-server</code> on your machine (<code>brew install redis</code> on a Mac).</p><div class="row"><button class="go" id="copy">Copy the full code</button><span id="copied" aria-live="polite"></span></div><details><summary>Show the full code</summary><pre id="full"><code>"""
+Redis course, Lesson 6: Running Redis safely
+Shivank Agrawal - Future with Shivank
+
+HOW TO RUN
+  This lab starts and crashes its own small Redis servers (ports 6501-6506),
+  so you need the redis-server program on your machine, version 7 or later:
+         Mac: brew install redis        Ubuntu: sudo apt install redis-server
+  pip install redis
+  python lab6.py        -&gt; runs every experiment
+  python lab6.py 3      -&gt; runs only experiment 3
+"""
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+import redis
+from redis.cluster import RedisCluster
+
+HOST = "127.0.0.1"                          <i># this computer only, nobody else can connect</i>
+running = {}
+
+
+def version():
+    """Installed Redis version, for example (8, 12, 2)."""
+    text = subprocess.check_output(["redis-server", "--version"], text=True)
+    return tuple(int(n) for n in text.split("v=")[1].split()[0].split("."))
+
+
+def start(port, *options, folder=None):
+    folder = folder or tempfile.mkdtemp(prefix="redis-lab-")
+    running[port] = (subprocess.Popen(
+        ["redis-server", "--port", str(port), "--bind", HOST, "--dir", folder, "--save", "", *options],
+        stdout=subprocess.DEVNULL), folder)
+    client = redis.Redis(host=HOST, port=port, decode_responses=True)
+    for _ in range(100):
+        try:
+            if running[port][0].poll() is not None:
+                raise RuntimeError("redis-server stopped at once, see its message above")
+            client.ping()
+            return client
+        except redis.exceptions.RedisError:
+            time.sleep(0.05)
+    raise RuntimeError("redis-server did not start")
+
+
+def crash(port):
+    process, folder = running.pop(port)
+    process.kill()                          <i># like pulling the plug on the program</i>
+    process.wait()
+    return folder
+
+
+def crash_and_count():
+    """Pull the plug: what is still there?"""
+    plans = {
+        "no saving": [],
+        "snapshot (RDB)": [],
+        "log, every second (AOF)": ["--appendonly", "yes", "--appendfsync", "everysec"],
+    }
+    for name, options in plans.items():
+        r = start(6501, *options)
+        for i in range(1000):
+            r.set(f"order:{i}", "paid")
+        if "RDB" in name:
+            r.bgsave()
+            while r.info("persistence")["rdb_bgsave_in_progress"]:
+                time.sleep(0.05)
+        for i in range(1000, 1500):         <i># 500 more orders after the snapshot</i>
+            r.set(f"order:{i}", "paid")
+        folder = crash(6501)
+        r = start(6501, *options, folder=folder)
+        print(f"{name:&lt;24}: {r.dbsize()} of 1500 orders came back")
+        crash(6501)
+
+
+def lost_in_failover():
+    """The copy that was a moment behind"""
+    main = start(6501)
+    copy = start(6502, "--replicaof", HOST, "6501")
+    while copy.info("replication")["master_link_status"] != "up":
+        time.sleep(0.05)
+    main.set("order:1", "paid")
+    print("copies that confirmed order 1:", main.wait(1, 1000))
+
+    running[6502][0].send_signal(signal.SIGSTOP)        <i># freeze the copy and cut its link</i>
+    main.execute_command("CLIENT", "KILL", "TYPE", "replica")
+    main.set("order:2", "paid")
+    print("main server says OK to order 2, copies that confirmed:", main.wait(1, 200))
+    crash(6501)                             <i># the main server dies now</i>
+    running[6502][0].send_signal(signal.SIGCONT)        <i># the copy wakes up</i>
+    time.sleep(0.2)
+    copy.replicaof("NO", "ONE")             <i># promote it</i>
+    print("after failover: order 1 =", copy.get("order:1"), "| order 2 =", copy.get("order:2"))
+    crash(6502)
+
+
+def cluster():
+    """Three kitchens share 16,384 slots"""
+    options = ["--cluster-enabled", "yes"]
+    if version() &gt;= (8, 12):
+        <i># Since 8.12 a cluster needs TLS between its servers, or this switch.</i>
+        <i># Safe here: our servers accept connections only from this computer.</i>
+        <i># In production, use "tls-cluster yes" instead.</i>
+        options += ["--cluster-bus-port-protected-mode", "no"]
+    for port in (6501, 6502, 6503):
+        start(port, *options)
+    subprocess.run(["redis-cli", "--cluster", "create", "127.0.0.1:6501", "127.0.0.1:6502",
+                    "127.0.0.1:6503", "--cluster-yes"], stdout=subprocess.DEVNULL, check=True)
+    time.sleep(1)
+    rc = RedisCluster(host=HOST, port=6501, decode_responses=True)
+    for key in ("order:78:status", "order:78:items", "{order:78}:status", "{order:78}:items"):
+        slot = rc.keyslot(key)
+        print(f"{key:&lt;20} slot {slot:&gt;5}  server {rc.nodes_manager.get_node_from_slot(slot).port}")
+    home = rc.nodes_manager.get_node_from_slot(rc.keyslot("{order:78}")).port
+    one = redis.Redis(host=HOST, port=home, decode_responses=True)
+    print("now talking only to server", home)
+    for command in (("GET", "order:78:items"), ("MGET", "order:78:status", "order:78:items"),
+                    ("MGET", "{order:78}:status", "{order:78}:items")):
+        try:
+            print(" ".join(command), "-&gt;", one.execute_command(*command))
+        except redis.exceptions.ResponseError as error:
+            print(" ".join(command), "-&gt;", type(error).__name__, "-", error)
+    for port in (6501, 6502, 6503):
+        crash(port)
+
+
+def big_keys():
+    """Find the giant, then remove it gently"""
+    r = start(6501)
+    for i in range(2000):
+        r.set(f"menu:{i}", "x" * 100)
+
+    def fill():                             <i># one set with 1 million names</i>
+        for part in range(10):
+            r.eval("for i=1,100000 do redis.call('SADD',KEYS[1],'user:'..(ARGV[1]*100000+i)) end",
+                   1, "all:users", part)
+
+    sizes = {}
+    fill()
+    for key in r.scan_iter(count=500):
+        sizes[key] = r.memory_usage(key, samples=100)
+    top = sorted(sizes, key=sizes.get, reverse=True)[:2]
+    print("biggest keys:", [(k, f"{sizes[k] / 1000:,.1f} KB") for k in top])
+    for command in ("DEL", "UNLINK"):
+        if not r.exists("all:users"):
+            fill()
+        begin = time.perf_counter()
+        r.execute_command(command, "all:users")
+        print(f"{command:&lt;7}: everyone waits {(time.perf_counter() - begin) * 1000:.1f} ms")
+    crash(6501)
+
+
+def hot_keys():
+    """Which key is everyone asking for?"""
+    r = start(6501, "--maxmemory-policy", "allkeys-lfu")
+    pipe = r.pipeline(transaction=False)
+    for i in range(500):
+        pipe.set(f"menu:{i}", "x")
+    for i in range(20_000):
+        pipe.get("menu:7" if i % 2 else f"menu:{i % 500}")
+    pipe.execute()
+    heat = {key: r.object("freq", key) for key in r.scan_iter()}
+    print("hottest (LFU score):", sorted(heat.items(), key=lambda x: -x[1])[:3])
+    crash(6501)
+
+
+EXPERIMENTS = [crash_and_count, lost_in_failover, cluster, big_keys, hot_keys]
+
+
+if __name__ == "__main__":
+    if not shutil.which("redis-server"):
+        sys.exit("Please install redis-server first (see the top of this file).")
+    sys.stdout.reconfigure(line_buffering=True)      <i># show each line at once</i>
+    pick = int(sys.argv[1]) if len(sys.argv) &gt; 1 else None
+    try:
+        for number, experiment in enumerate(EXPERIMENTS, start=1):
+            if pick in (None, number):
+                print(f"\n=== {number}. {experiment.__doc__}")
+                experiment()
+    finally:
+        for port in list(running):
+            crash(port)
+</code></pre></details></div></section>
+<footer class="band" style="background:var(--field);color:#fff;padding-block:30px"><div class="in" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px"><span><strong>Shivank Agrawal</strong> · Future with Shivank</span><a href="../index.html" style="color:#fff">All lessons</a></div></footer>
+<script>
+{
+const $=i=>document.getElementById(i),fmt=n=>Math.round(n).toLocaleString('en-IN'),H=(i,h)=>{$(i).innerHTML=h},say=(i,t)=>{$(i).textContent=t};
+const bar=(l,w,t,c)=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:10px"><span>${l}</span><strong>${t}</strong></div><div style="height:20px;background:var(--soft);border-radius:6px;overflow:hidden"><div style="height:100%;width:${Math.min(100,Math.max(.5,w))}%;background:var(--${c||'or'})"></div></div></div>`;
+const big=(l,v)=>`<div>${l}<span class="big">${v}</span></div>`,two=a=>`<div class="two">${a.join('')}</div>`,chips=(a,c='')=>a.map(x=>`<span class="chip ${c}">${x}</span>`).join('');
+const bytes=b=>b<1e3?Math.round(b)+' B':b<1e6?(b/1e3).toFixed(1)+' KB':b<1e9?(b/1e6).toFixed(1)+' MB':b<1e12?(b/1e9).toFixed(1)+' GB':(b/1e12).toFixed(1)+' TB';
+const btns=(box,names,f,start=0)=>{const go=i=>{[...$(box).children].forEach((b,j)=>b.classList.toggle('on',i==j));f(i)};names.forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>go(i);$(box).append(b)});go(start)};
+// sliders -> result
+const calc=(id,title,S,f,note)=>{H(id,`<h3>${title}</h3><div class="two">${S.map(s=>`<div><label for="${id}${s[0]}">${s[1]}: <strong id="${id}${s[0]}v"></strong></label><input type="range" id="${id}${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}" value="${s[5]}"></div>`).join('')}</div><div id="${id}o"></div>${note?`<p style="font-size:15px;margin:.8em 0 0">${note}</p>`:''}`);const run=()=>{const v={};S.forEach(s=>{v[s[0]]=+$(id+s[0]).value;$(id+s[0]+'v').textContent=(s[7]?s[7](v[s[0]]):fmtn(v[s[0]]))+(s[6]||'')});H(id+'o',f(v))};S.forEach(s=>$(id+s[0]).addEventListener('input',run));run()},fmtn=x=>x%1?String(x):x.toLocaleString('en-IN');
+const S=t=>`<p class="say">${t}</p>`;
+// picker
+const choose=(id,title,O)=>{H(id,`<h3>${title}</h3><div class="row" id="${id}b"></div><div id="${id}o"></div>`);btns(id+'b',O.map(o=>o[0]),i=>H(id+'o',O[i][1]))};
+// step-by-step message diagram: tabs = [[name, actors, [[from,to,label,say,kind]...]]...]
+const seq=(id,title,tabs)=>{H(id,`<h3>${title}</h3>${tabs.length>1?`<div class="row" id="${id}t"></div>`:''}<div class="scroll sq" id="${id}g"></div><div class="row"><button class="go" id="${id}n"></button><button id="${id}a">Show all</button></div><p class="say" id="${id}s" aria-live="polite"></p>`);let T=tabs[0],k=0;
+const draw=()=>{const A=T[1],W=760,g=W/A.length,X=i=>g*(i+.5),h=74+T[2].length*46,c={bad:'var(--red)',ok:'var(--teal)'};let o=A.map((a,i)=>`<path d="M${X(i)} 46V${h}" stroke="var(--line)" stroke-width="2"/><rect x="${X(i)-g*.44}" y="4" width="${g*.88}" height="40" rx="9" fill="var(--field)"/><text x="${X(i)}" y="30" text-anchor="middle" style="fill:#fff" font-size="16" font-weight="700">${a}</text>`).join('');T[2].slice(0,k).forEach((s,j)=>{const y=82+j*46,a=X(s[0]),b=X(s[1]),q=c[s[4]]||'var(--or)',now=j==k-1;if(s[0]==s[1])o+=`<rect x="${a-g*.46}" y="${y-22}" width="${g*.92}" height="32" rx="8" fill="${s[4]=='bad'?'var(--rsoft)':s[4]=='ok'?'var(--tsoft)':'var(--soft)'}" stroke="${q}" stroke-width="${now?3:1.5}"/><text x="${a}" y="${y-1}" text-anchor="middle" font-size="14" font-weight="600">${s[2]}</text>`;else{const d=b>a?1:-1;o+=`<path d="M${a} ${y}H${b-d*10}" stroke="${q}" stroke-width="${now?4:2.5}"/><path d="M${b-d*2} ${y}l${-d*13}-7v14z" fill="${q}"/><text x="${(a+b)/2}" y="${y-8}" text-anchor="middle" font-size="14" font-weight="600" paint-order="stroke" stroke="var(--bg)" stroke-width="5">${s[2]}</text>`}});H(id+'g',`<svg viewBox="0 0 ${W} ${h}" style="min-width:660px" role="img" aria-label="${title}">${o}</svg>`);const all=k>=T[2].length;say(id+'s',(all?'':`Step ${k} of ${T[2].length}: `)+T[2][k-1][3]);say(id+'n',all?'Play step by step':'Next step');$(id+'a').disabled=all};
+$(id+'n').onclick=()=>{k=k>=T[2].length?1:k+1;draw()};$(id+'a').onclick=()=>{k=T[2].length;draw()};if(tabs.length>1)btns(id+'t',tabs.map(t=>t[0]),i=>{T=tabs[i];k=T[2].length;draw()});else{k=T[2].length;draw()}};
+// quiz: first option is correct; options are shown in alphabetical order
+const quiz=(id,Q)=>{H(id,`<p id="${id}n"></p><p id="${id}q" style="font-size:20px;font-weight:600"></p><div id="${id}o" style="display:grid;gap:10px"></div><p class="say" id="${id}s" aria-live="polite"></p><button id="${id}x">Next</button>`);let i=0,sc=0,done;const show=()=>{const x=Q[i];done=0;say(id+'q',x[0]);say(id+'s','Choose an answer.');say(id+'n',`Question ${i+1} of ${Q.length}`);H(id+'o','');x[1].map((t,j)=>[t,j]).sort((a,b)=>a[0]<b[0]?-1:1).forEach(([t,j])=>{const b=document.createElement('button');b.textContent=t;b.style.textAlign='left';b.onclick=()=>{if(!done&&!j)sc++;done=1;say(id+'s',(j?'Not quite. ':'Correct. ')+x[2]+(i==Q.length-1?` You got ${sc} of ${Q.length}.`:''))};$(id+'o').append(b)});say(id+'x',i==Q.length-1?'Start again':'Next')};$(id+'x').onclick=()=>{i=(i+1)%Q.length;if(!i)sc=0;show()};show()};
+const copyBtn=()=>{const c=$('copy');if(c)c.onclick=async()=>{try{await navigator.clipboard.writeText($('full').textContent);say('copied','Copied')}catch{$('full').parentElement.open=true;say('copied','Copy was blocked. Select the code below.')}}};copyBtn();
+
+{const O=[['Nothing',0,'Everything was only in RAM. All 15 orders are gone.'],['Photo (RDB)',10,'The last photo had 10 orders. The 5 after it are lost.'],['Diary (AOF, every second)',14,'The last second was not on the disk yet. One order is lost.']];let k=1,off=0;const d=()=>{const n=off?O[k][1]:15;H('pp',`<svg viewBox="0 0 440 170" role="img" aria-label="A server with orders"><rect width="440" height="170" rx="14" fill="${off?'#5b3a2a':'#ffd9c2'}"/><rect x="24" y="24" width="270" height="122" rx="12" fill="#fff"/>${Array.from({length:15},(_,i)=>`<rect x="${40+i%5*49}" y="${36+Math.floor(i/5)*35}" width="42" height="28" rx="5" fill="${i<n?'#d9480f':'#eadfd8'}"/>`).join('')}<path d="M294 85H${off?330:372}" stroke="#24150c" stroke-width="7"/><rect x="${off?330:372}" y="68" width="30" height="34" rx="6" fill="#24150c"/><rect x="404" y="58" width="20" height="54" rx="5" fill="#fff"/></svg>`);say('pps',off?O[k][2]:`Saving: ${O[k][0]}. 15 orders in memory. Pull the plug and see what comes back.`)};O.forEach((o,i)=>{const b=document.createElement('button');b.textContent=o[0];b.onclick=()=>{k=i;off=0;d()};$('ppb').append(b)});const b=document.createElement('button');b.textContent='Pull the plug';b.style.cssText='background:#d9480f;color:#fff';b.onclick=()=>{off=!off;b.textContent=off?'Plug it in again':'Pull the plug';d()};$('ppb').append(b);d()}
+choose('ch','What are you keeping in Redis?',[['Only a cache',S('Saving can be off. If Redis restarts empty, warm it up slowly. A photo now and then helps you start warm.')],['Login sessions',S('AOF every second, plus a replica. Losing one second means a few people log in again.')],['Job queue',S('AOF every second, plus a replica, and noeviction. If no job may ever be lost, write it to the database first and use the queue as a signal.')],['Leaderboard',S('AOF or photos. If every score is also in the database, you can rebuild it.')],['The only copy of payments',S('Please don’t. Keep payments in a database built for that, and use Redis beside it.')]]);
+seq('rp','Two moments after a write',[['All good',['App','Main','Replica'],[[0,1,'SET order:1 paid','The app writes.'],[1,0,'OK','The main server answers at once.'],[1,2,'order:1 paid','A moment later the replica gets it.'],[2,2,'saved','Both agree now.','ok']]],['Reading too early',['App','Main','Replica'],[[0,1,'address = Pune','Asha changes her address.'],[1,0,'OK','Saved on the main server.'],[0,2,'GET address','The next page reads from the replica.'],[2,0,'Mumbai (old)','It is 200 ms behind.','bad'],[1,2,'address = Pune','Now it arrives, too late for that page.']]],['Crash in the gap',['App','Main','Replica'],[[0,1,'SET order:2 paid','The app writes.'],[1,0,'OK','The app is happy.'],[1,1,'crash!','The main server dies before copying.','bad'],[2,2,'I am main now','The replica takes over.'],[0,2,'GET order:2','The app looks for its order.'],[2,0,'(nil)','It never arrived. It is lost.','bad']]]]);
+seq('sn','The main server dies at 3 am',[['Takeover',['App','Main','Replica','Sentinels ×3'],[[3,1,'PING','The Sentinels check it every second.'],[1,1,'crash!','No answer any more.','bad'],[3,3,'2 of 3 agree: down','One might be wrong, so a majority must agree.'],[3,2,'REPLICAOF NO ONE','They pick the freshest replica and promote it.'],[0,3,'who is main?','The app’s client asks.'],[3,0,'the old replica','And gets the new address.'],[0,2,'SET order:3','Work continues after some seconds.','ok'],[1,1,'back: now a replica','When the old one returns, it must follow the new main server.']]]]);
+{const crc=s=>{let c=0;for(const b of new TextEncoder().encode(s)){c^=b<<8;for(let i=0;i<8;i++)c=c&32768?(c<<1^4129)&65535:c<<1&65535}return c%16384},slot=k=>{const a=k.indexOf('{');if(a>=0){const b=k.indexOf('}',a+1);if(b>a+1)return crc(k.slice(a+1,b))}return crc(k)};H('cl','<h3>Where does my key live?</h3><div class="two"><div><label for="ck1">Key 1</label><input id="ck1" value="order:78:status"></div><div><label for="ck2">Key 2</label><input id="ck2" value="order:78:items"></div></div><div class="row"><button id="clt">Add braces</button><button id="cln">Use 6 servers</button></div><div id="clo"></div><p class="say" id="cls"></p>');['ck1','ck2'].forEach(i=>$(i).style.cssText='width:100%;font:600 16px "JetBrains Mono",monospace;min-height:44px;padding:8px;border-radius:10px;border:1.5px solid var(--or);background:var(--bg);color:var(--ink)');let n=3;const d=()=>{const a=slot($('ck1').value),b=slot($('ck2').value),w=s=>Math.min(n-1,Math.floor(s/(16384/n)));H('clo',`<div style="position:relative;height:120px;margin-top:14px"><div style="display:grid;grid-template-columns:repeat(${n},1fr);gap:3px;position:absolute;inset:40px 0 30px">${Array.from({length:n},(_,i)=>`<div style="background:var(--${i==w(a)||i==w(b)?'field':'soft'});color:${i==w(a)||i==w(b)?'#fff':'var(--ink)'};display:grid;place-items:center;border-radius:8px;font-weight:700">${n>3?'':'Server '}${'ABCDEF'[i]}</div>`).join('')}</div>${[[a,1,0],[b,2,92]].map(p=>`<div style="position:absolute;top:${p[2]}px;left:${Math.min(80,p[0]/163.84)}%;font-weight:800;font-size:15px">${p[1]==1?'▼':'▲'} key ${p[1]}: ${fmt(p[0])}</div>`).join('')}</div>`);say('cls',a==b?'Same slot, so always the same server, even after slots move. MGET and scripts work.':w(a)==w(b)?'Same server today, but different slots. MGET is still refused, and they may separate later.':'Different servers. MGET on both is refused with CROSSSLOT.')};$('ck1').oninput=$('ck2').oninput=d;$('clt').onclick=()=>{$('ck1').value='{order:78}:status';$('ck2').value='{order:78}:items';d()};$('cln').onclick=()=>{n=n==3?6:3;say('cln',n==3?'Use 6 servers':'Use 3 servers');d()};d()}
+{const T=[['Text keys (100 bytes)',185],['Session hashes (5 fields)',260],['Sorted set entries',75],['Set members (short names)',40],['Items in packed hashes',13],['Stream entries (100 bytes)',125]];H('mp',`<h3>Build a shopping list</h3>${T.map((t,i)=>`<div style="display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.4fr) 5.5em;gap:12px;align-items:center"><label for="mp${i}">${t[0]}, about ${t[1]} bytes each</label><input type="range" id="mp${i}" min="0" max="100" value="${[10,5,20,0,0,10][i]}"><strong id="mpv${i}" style="text-align:right"></strong></div>`).join('')}<div class="row"><input type="checkbox" id="mpr" checked style="width:24px;height:24px"><label for="mpr">Add one replica</label></div><div id="mpo"></div>`);const d=()=>{let s=0;const p=T.map((t,i)=>{const n=+$('mp'+i).value,b=n*1e6*t[1];s+=b;say('mpv'+i,n+' M');return b});const m=s/.65,r=$('mpr').checked?2:1;H('mpo',`<div style="display:flex;height:34px;border-radius:9px;overflow:hidden;background:var(--soft);margin:12px 0">${p.map((b,i)=>`<div style="width:${s?b/s*100:0}%;background:${['#d9480f','#0b6e69','#8f2f09','#4a8f8a','#c77b4f','#24150c'][i]}"></div>`).join('')}</div>`+two([big('Data',bytes(s)),big('RAM per server (65% full)',bytes(m)),big('RAM to pay for',bytes(m*r))])+S(m>64e9?'More than about 64 GB on one server means slow snapshots and slow restarts. Split it into a cluster.':'This fits on one normal server.'))};T.forEach((_,i)=>$('mp'+i).oninput=d);$('mpr').onchange=d;d()}
+choose('fl','Redis is down. What does each feature do?',[['Menu cache',S('<strong>Go on without it.</strong> Read from the database, but limit how many may ask at once. Serve an older copy from the app if you have one.')],['Login session',S('<strong>Do less.</strong> Show public pages. Ask people to log in again later. Never treat an unknown person as logged in.')],['Rate limit',S('<strong>Go on</strong> for normal pages, with a small limit inside each server. <strong>Stop safely</strong> for OTP and login attempts.')],['Lock',S('<strong>Stop safely.</strong> If you cannot get the lock, don’t do the work. After a takeover, remember that the lock may have been lost.')],['Job queue',S('<strong>Do less.</strong> Save the job in the database and add it to the queue later. This is called an outbox.')],['Leaderboard',S('<strong>Do less.</strong> Show the last saved board with “updated 10 minutes ago”. Keep new scores in the database.')],['Pay once',S('<strong>Stop safely</strong>, or let the unique rule in the database decide. Never charge without a check.')],['Riders nearby',S('<strong>Rebuild.</strong> Phones send a new location every 5 seconds, so the map fills itself again quickly.')]]);
+quiz('qz',[['The last photo was at 6:00. At 6:14 the server dies. Only RDB is on. What is lost?',['Everything after 6:00','Nothing','Everything'],'The photo holds the state at 6:00.'],['WAIT 1 200 returns 0. What does it mean?',['No replica has confirmed the write yet','The write was cancelled','The write is safe'],'The write is on the main server only.'],['Someone ran FLUSHALL. You have two replicas. What saves you?',['A snapshot stored elsewhere','A replica','Sentinel'],'Replicas copied the FLUSHALL.'],['Data is 20 GB, and you only need automatic takeover. What do you choose?',['Sentinel','A cluster with 12 servers','Nothing'],'It fits on one machine, so keep it simple.'],['MGET fails with CROSSSLOT. What fixes it?',['Put the same {tag} in both keys','Add more servers','Use KEYS'],'The same tag gives the same slot.'],['You must remove a set with 5 million items on a live server.',['UNLINK','DEL','FLUSHALL'],'It frees memory in the background.'],['Redis answers in 3 seconds and your whole app hangs. First shield?',['A short time limit','More retries','A longer TTL'],'Don’t let every thread wait.']]);
+
+}
+</script></body></html>
